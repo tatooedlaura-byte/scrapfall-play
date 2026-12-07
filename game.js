@@ -114,10 +114,15 @@ const regions=[
 // and windswept; their deposits freeze over and need heat before they give.
 {n:normalAt(-4,7),color:'#9fc4e2',required:7,requiredDrill:12,requiredVisit:8,minerals:[13,7,9],landing:normalAt(-4,7),cinder:3,frozen:0},
 {n:normalAt(-4,7),color:'#6ea7c6',required:7,requiredDrill:12,requiredVisit:9,minerals:[14,13,9],landing:normalAt(-4,7),cinder:4,frozen:1},
-{n:normalAt(-4,7),color:'#7c8fd6',required:7,requiredDrill:13,requiredVisit:10,minerals:[15,14,13],landing:normalAt(-4,7),cinder:5,frozen:2}
+{n:normalAt(-4,7),color:'#7c8fd6',required:7,requiredDrill:13,requiredVisit:10,minerals:[15,14,13],landing:normalAt(-4,7),cinder:5,frozen:2},
+// ORBITAL BASE - not a planet. A station in open space, appended after the
+// twelve so every planet keeps its index. No terrain, minerals or storage id.
+{n:normalAt(0,0),color:'#1b2533',required:1,minerals:[],landing:normalAt(0,0),station:true}
 ];
+const ORBITAL=12;
+const isStation=b=>!!regions[b]?.station;
 // One source of truth: every region label comes from the PLANETS table above.
-LIVE_PLANETS.forEach((p,i)=>{if(regions[i])regions[i].name=planetDisplay(p)});
+LIVE_PLANETS.forEach((p,i)=>{if(regions[i])regions[i].name=planetDisplay(p)});regions[ORBITAL].name='Orbital Base';
 const sameSurface=(a,b)=>a===b;
 // Which planetary system a body belongs to, straight from the PLANETS table.
 const planetOf=body=>Math.max(0,SYSTEM_ORDER.indexOf(PLANETS[body]?.system));
@@ -127,7 +132,7 @@ function regionOpen(i){const r=regions[i];return moduleCount>=r.required&&drill>
 function regionIndex(n){let best=0;for(let i=1;i<3;i++)if(regions[i].n.dot(n)>regions[best].n.dot(n))best=i;return best}
 function offsetNormal(n,x,z){let tangent=new THREE.Vector3(1,0,0).projectOnPlane(n).normalize(),across=new THREE.Vector3().crossVectors(n,tangent);return stepNormal(n,tangent.multiplyScalar(x).addScaledVector(across,z),Math.hypot(x,z))}
 for(let r of regions)r.spawn=offsetNormal(r.landing,0,3.8);
-for(let [i,center] of [[0,[0,0,0]],[1,[180,40,-85]],[2,[-155,65,-160]],[3,[100,-110,190]],[4,[210,-150,120]],[5,[5,-190,265]],[6,[-230,120,70]],[7,[-60,215,-250]],[8,[265,95,230]],[9,[-300,-70,-180]],[10,[130,245,175]],[11,[-130,-250,-60]]]){let root=new THREE.Group(),details=new THREE.Group();root.position.set(...center);root.add(details);scene.add(root);worlds.push({root,details,center:root.position})}
+for(let [i,center] of [[0,[0,0,0]],[1,[180,40,-85]],[2,[-155,65,-160]],[3,[100,-110,190]],[4,[210,-150,120]],[5,[5,-190,265]],[6,[-230,120,70]],[7,[-60,215,-250]],[8,[265,95,230]],[9,[-300,-70,-180]],[10,[130,245,175]],[11,[-130,-250,-60]],[12,[60,120,-30]]]){let root=new THREE.Group(),details=new THREE.Group();root.position.set(...center);root.add(details);scene.add(root);worlds.push({root,details,center:root.position})}
 function worldPoint(n,body=activeRegion,offset=0){return ground(n,offset).add(worlds[body].center)}
 function workerHome(body){return body===0?homeNormal:regions[body].spawn}
 
@@ -145,7 +150,7 @@ function canyonCoords(n,c){return {u:n.dot(c.along)*R,v:n.dot(c.across)*R,near:n
 // Canyons are carved into the shared sphere that bodies 0-5 render. Cinder
 // worlds have their own geometry and no canyons, so the cut must not follow
 // them across - that would be an invisible wall with nothing drawn there.
-function terrainWalkable(n,body=activeRegion){if(body===IGNARA_BODY)return ignaraDry(n);
+function terrainWalkable(n,body=activeRegion){if(isStation(body))return stationWalkable(n);if(body===IGNARA_BODY)return ignaraDry(n);
  if(body>=CINDER_FIRST)return true;
  return !canyons.some(c=>{let p=canyonCoords(n,c);return p.near&&Math.abs(p.u)<c.halfLength&&Math.abs(p.v)<2.7})}
 function baseSurface(n){let h=.23*Math.sin(n.x*10+n.z*4)*Math.cos(n.y*9)+.16*Math.cos(n.z*14-n.y*3);h+=1.5*Math.exp((n.dot(regions[2].n)-1)*23)+1.7*Math.exp((n.dot(regions[1].n)-1)*29);for(let c of craters){let d=distance(n,c.n);h-=c.depth*Math.exp(-Math.pow(d/(c.r*.7),2));h+=.8*Math.exp(-Math.pow((d-c.r)/1.6,2));}return R+h}
@@ -166,7 +171,7 @@ return h}
 // ---------------------------------------------------------------------------
 const CINDER_FIRST=6,CINDER_LANDING=normalAt(-4,7);
 const VEYLORN_FIRST=9;   // bodies 9,10,11 - Nivara, Iskara, Cryalis
-const isFrozenBody=b=>b>=VEYLORN_FIRST;
+const isFrozenBody=b=>b>=VEYLORN_FIRST&&b<VEYLORN_FIRST+3;   // the station after them is not frozen
 const IGNARA_BODY=CINDER_FIRST+2,IGNARA_SEA_REL=.36,IGNARA_SHORE=.55;
 // The same height the orange used, so the sea covers exactly what looked molten.
 let ignaraSeaCache=null;
@@ -1710,7 +1715,7 @@ const PLANET_GOODS=['ingots'];          // manufactured materials, kept apart fr
 const PLANET_STOCK_CAP=1e12;            // sanity ceiling; also rejects corrupt save values
 const planetId=body=>PLANET_IDS[body]??null;
 const planetBodyOf=id=>PLANET_IDS.indexOf(id);
-const planetLabel=body=>PLANETS[body]?PLANETS[body].planet:'';
+const planetLabel=body=>PLANETS[body]?PLANETS[body].planet:(regions[body]?.name||'');
 const blankPlanetStock=()=>({raw:Array(names.length).fill(0),goods:Array(PLANET_GOODS.length).fill(0)});
 const planetStores={};
 function resetPlanetStores(){for(const id of PLANET_IDS)planetStores[id]=blankPlanetStock()}
@@ -1845,7 +1850,11 @@ function planetaryStorageHTML(){
 // decision rather than a teleport. One ship, so one run at a time.
 const CARGO={cap:2000,step:500,seconds:75,fuel:12,fuelPerRun:40};   // fuel index 12 = ember
 let cargoFreeRuns=0;
-const cargoFuelFor=()=>cargoFreeRuns>0?0:CARGO.fuelPerRun;
+// Shipping is free. Fuel was one more errand between you and a build - refine,
+// stock the tanks, wait - and it stopped no one doing anything, it only slowed
+// them down. The run limits (one mineral, 2,000 a trip, 75 seconds, one ship)
+// are the constraint that matters.
+const cargoFuelFor=()=>0;
 // How much of each mineral you have asked for, remembered between visits.
 const cargoWant={};
 function cargoWantFor(type){
@@ -2000,7 +2009,7 @@ const cargoInbound=(type,to)=>(cargoRun&&cargoRun.to===to&&cargoRun.type===type?
 // this world cannot cover, less anything already on its way, as far as the
 // other worlds hold it.
 function shipListFor(cost){
- if(!cost||!shippingReady())return [];
+ if(!cost||!shippingReady()||isStation(activeRegion))return [];
  const short=missing(cost),out=[];
  for(let i=0;i<short.length;i++){
   const want=Math.min(short[i]-cargoInbound(i,activeRegion),cargoAvailable(i));
@@ -2031,13 +2040,6 @@ function tickCargoQueue(){
  const k=cargoQueue.findIndex(q=>cargoAvailable(q.type,q.to)>=1);
  if(k<0)return;
  const q=cargoQueue[k];
- // Fuel is refined as the queue needs it, from plasma anywhere in the network -
- // a run should never wait on an errand you have to remember to run.
- if(fuelCells+1e-6<cargoFuelFor()&&refinery&&plasmaOnHand()>=REFINERY.plasma){
-  const c=new Array(names.length).fill(0);c[PLASMA]=REFINERY.plasma;
-  if(payNetwork(c,activeRegion,'Fuel Refinery'))fuelCells+=REFINERY.per;
- }
- if(fuelCells+1e-6<cargoFuelFor())return;   // waits for fuel rather than giving up
  const got=orderCargo(q.type,Math.min(q.amount,CARGO.cap),q.to,true);
  if(got>0){q.amount-=got;if(q.amount<1)cargoQueue.splice(cargoQueue.indexOf(q),1);}
 }
@@ -2045,20 +2047,27 @@ function tickCargoQueue(){
 // "5 runs queued" told nobody what was coming or where to.
 function cargoQueueHtml(){
  if(!cargoRun&&!cargoQueue.length)return '';
- let h='';
- if(cargoRun)h+='<b>\u{1F680} Freighter out:</b> '+fmt(cargoRun.amount)+' '+names[cargoRun.type].toLowerCase()
-  +' from '+planetLabel(cargoRun.from)+' to '+planetLabel(cargoRun.to)+' · '+Math.ceil(cargoSecondsLeft())+'s';
- if(cargoQueue.length){
-  const runs=cargoQueue.reduce((a,q)=>a+Math.ceil(q.amount/CARGO.cap),0);
-  const parts=cargoQueue.map(q=>fmt(q.amount)+' '+names[q.type].toLowerCase()+' to '+planetLabel(q.to)
-   +(q.standing?' (standing)':'')+(cargoAvailable(q.type,q.to)<1?' <em>\u00b7 no other world holds any yet</em>':''));
-  h+=(h?'<br>':'')+'<b>Queued ('+runs+' run'+(runs>1?'s':'')+'):</b> '+parts.join(' \u00b7 ');
-  if(!cargoRun&&fuelCells+1e-6<cargoFuelFor())h+=' \u00b7 <em>'+(!refinery?'needs the Fuel Refinery \u00b7 Workshop'
-   :'needs '+fmt(REFINERY.plasma)+' plasma for fuel \u00b7 mined on Prismara')+'</em>';
-  h+='<br><span class="fuel-line">Fuel '+fmt(fuelCells)+' \u00b7 '+Math.floor(fuelCells/Math.max(1,cargoFuelFor()))+' run'+(Math.floor(fuelCells/Math.max(1,cargoFuelFor()))===1?'':'s')
-   +(refinery?' \u00b7 refined from plasma as needed':'')+'</span>';
-  h+=' <button data-go="unqueue">Cancel queued</button>';
+ const lc=t=>names[t].toLowerCase(),dest=to=>to===activeRegion?'':' → '+planetLabel(to);
+ let h='<div class="fq-head">\u{1F680} Freighter</div>';
+ if(cargoRun){
+  const left=cargoSecondsLeft(),done=1-left/CARGO.seconds;
+  h+='<div class="fq-row now"><i class="sw" style="background:'+colors[cargoRun.type]+'"></i><span><b>On the way:</b> '
+   +fmt(cargoRun.amount)+' '+lc(cargoRun.type)+' from '+planetLabel(cargoRun.from)+dest(cargoRun.to)+'</span><em>lands in '+Math.ceil(left)+'s</em></div>'
+   +'<span class="fq-bar"><i style="width:'+Math.round(Math.min(1,Math.max(0,done))*100)+'%"></i></span>';
  }
+ // The queue as the runs it will become: each load splits into 2,000s.
+ const runs=[];
+ for(const q of cargoQueue){let left=q.amount;
+  while(left>=1){const n=Math.min(left,CARGO.cap);runs.push({q,n});left-=n}}
+ runs.slice(0,3).forEach((r,k)=>{
+  const src=cargoSources(r.q.type,r.q.to)[0];
+  h+='<div class="fq-row"><i class="sw" style="background:'+colors[r.q.type]+'"></i><span><b>'+(k||cargoRun?(k?'Then:':'Next:'):'Next:')+'</b> '
+   +fmt(r.n)+' '+lc(r.q.type)+(src!==undefined?' from '+planetLabel(src):'')+dest(r.q.to)+(r.q.standing?' <s>standing</s>':'')+'</span>'
+   +(src===undefined?'<em>no other world has any yet</em>':'')+'</div>';
+ });
+ if(runs.length>3)h+='<div class="fq-more">+ '+(runs.length-3)+' more run'+(runs.length-3>1?'s':'')+'</div>';
+ if(runs.length)h+='<div class="fq-foot"><span>'+runs.length+' run'+(runs.length>1?'s':'')+' to go \u00b7 about '
+  +Math.ceil((runs.length*CARGO.seconds+cargoSecondsLeft())/60)+' min</span><button data-go="unqueue">Cancel the rest</button></div>';
  return h;
 }
 function cargoSecondsLeft(){return cargoRun?Math.max(0,(cargoRun.endsAt-Date.now())/1000):0}
@@ -2188,6 +2197,7 @@ function clearScatterUnder(n,radius){
 }
 function placeCargoPads(){
  for(let body=0;body<regions.length;body++){
+  if(isStation(body))continue;   // the station is not a planet: nothing ships to it
   // Kestrel's own pad is the built project; it does not get a second one.
   if(padState.built&&padState.body===body)continue;
   // Beside the landing, clear of the apron Sprocket arrives on.
@@ -2957,7 +2967,7 @@ function makeAssembler(){built=true;buildTime=0;assembler=new THREE.Group();asse
  smelterN=normalAt(SMELTER_AT.x,SMELTER_AT.z);
  // hidden until it has been researched and paid for
  smelter.visible=false;for(let i=0;i<15;i++){let t=i/14,x=base.x+(deposits[0].x-base.x)*t,z=base.z+(deposits[0].z-base.z)*t;let m=mesh(new THREE.SphereGeometry(.065,5,4),'#d6ecb6');m.position.copy(ground(normalAt(x,z),.07))}}
-function interact(){
+function interact(){{const sp=salvagePrompt();if(sp){sp.go();return}}
  {const f=nearFormation();
   if(f){
    if(!specialDrill){toast('Reinforced Formation \u00b7 needs the Reinforced Drill Tip');sound(200);return}
@@ -3112,7 +3122,7 @@ for(let i=0;i<names.length;i++){
 }
 let dc=drillCosts[drill];{const started=dc&&pledgeFor('drill').some(n=>n>0),ready=dc&&pledgeDone('drill',dc); $('drill-buy').disabled=!dc||!(ready||pledgeCanAdd('drill',dc)); costButton($('drill-buy'),!dc?'Drill complete':ready?'Build drill Mark '+(drill+1)  :(started?'Deliver more for drill Mark ':'Start drill Mark ')+(drill+1),  dc?pledgeShortfall('drill',dc):null,
   dc&&!ready&&!pledgeCanAdd('drill',dc)?pledgeWhere('drill',dc):'');}let m=modules[moduleCount];{const started=m&&pledgeFor('module').some(n=>n>0),ready=m&&pledgeDone('module',m[1]); $('module-buy').disabled=!m||!(ready||pledgeCanAdd('module',m[1])); costButton($('module-buy'),!m?'Ship complete':ready?'Install '+m[0]  :(started?'Deliver more for '+m[0]:'Start '+m[0]),  m?pledgeShortfall('module',m[1]):null,
-  m&&!ready&&!pledgeCanAdd('module',m[1])?pledgeWhere('module',m[1]):'');}for(let i=0;i<regions.length;i++){let b=$('travel-'+i),r=regions[i];if(!b)continue;const here=i===activeRegion,needMod=moduleCount<r.required,needDrill=drill<(r.requiredDrill||1),needVisit=r.requiredVisit!==undefined&&!visited.has(regions[r.requiredVisit].name);b.disabled=here||needMod||needDrill||needVisit;const note=here?'You are here':needMod?'Locked \u00b7 build '+(i===1?'Landing Struts':i===2?'Fusion Core':'Warp Drive')+' in the Workshop':needDrill?'Locked \u00b7 needs Drill Mark '+r.requiredDrill+' \u00b7 build it in the Workshop':needVisit?'Locked \u00b7 reach '+planetLabel(r.requiredVisit)+' first':'Ready to launch';b.dataset.state=here?'here':(needMod||needDrill||needVisit)?'locked':'open';const h='<strong>'+r.name+'</strong><span class="cost-note">'+note+'</span>'+worldMineralHtml(i);if(b.innerHTML!==h)b.innerHTML=h} $('module-effect').textContent=m?m[2]:'Warp Drive ready · Vesper available in destinations.';
+  m&&!ready&&!pledgeCanAdd('module',m[1])?pledgeWhere('module',m[1]):'');}for(let i=0;i<regions.length;i++){let b=$('travel-'+i),r=regions[i];if(!b)continue;const here=i===activeRegion,needMod=moduleCount<r.required,needDrill=drill<(r.requiredDrill||1),needVisit=r.requiredVisit!==undefined&&!visited.has(regions[r.requiredVisit].name);b.disabled=here||needMod||needDrill||needVisit;const note=here?'You are here':needMod?'Locked \u00b7 build '+(i===1||r.station?'Landing Struts':i===2?'Fusion Core':'Warp Drive')+' in the Workshop':needDrill?'Locked \u00b7 needs Drill Mark '+r.requiredDrill+' \u00b7 build it in the Workshop':needVisit?'Locked \u00b7 reach '+planetLabel(r.requiredVisit)+' first':'Ready to launch';b.dataset.state=here?'here':(needMod||needDrill||needVisit)?'locked':'open';const h='<strong>'+r.name+'</strong><span class="cost-note">'+note+'</span>'+(r.station?'<span class="tr-min">Salvage &amp; construction base \u00b7 in orbit</span>':worldMineralHtml(i))+salvageTravelTag(i);if(b.innerHTML!==h)b.innerHTML=h} $('module-effect').textContent=m?m[2]:'Warp Drive ready · Vesper available in destinations.';
  const rBtn=$('smelt-research');
  rBtn.hidden=smelterState.built;
  if(!rBtn.hidden){
@@ -3227,6 +3237,739 @@ function renderResRail(){
   for(const b of rail.querySelectorAll?.('.res-pill')||[])b.onclick=e=>{e.stopPropagation();if(b.dataset.m==='ingots')openStorageAt('ingots');else openSheet('mineral',+b.dataset.m)};}
 }
 function openStorageAt(key){storageFocus=key;hudPanel='storage';closeHud('storage');sound(360);updateUI()}
+// ===========================================================================
+// SCAVENGING AND SHIP SALVAGE
+//
+// One abandoned spacecraft, crashed on Avarra. Sprocket walks its rooms and
+// collects the ordinary things its crew left behind, carries them back to his
+// own ship, and later sends a crew of salvage bots to take the hull apart.
+//
+// Everything here is FINITE. Objects never come back, the hull is a fixed list
+// of sections, and the metal in it is a fixed amount. It is additive: it keeps
+// its own inventories (pack, hold, delivered, lifetime, structural) and never
+// touches mineral cargo, planetary storage or the legacy pool.
+//
+// Why on a planet and not in orbit: every world here is one radius-R sphere
+// that movement, the camera and travel are built around. A wreck lying on
+// Avarra reuses all of that unchanged; a free-floating location would need a
+// second kind of place in every one of those systems.
+// ===========================================================================
+const SALVAGE_BODY=1;              // Avarra
+const SALVAGE_HOME=12;             // the Orbital Base - where collections and salvage are stored
+const SALVAGE_REACH=1.35;          // how close Sprocket must be to pick something up
+const PACK_CAP=16;                 // scavenging pack, in item-space
+const HOLD_LEVELS=[60,100,160,240];// ship hold, in item-space, by upgrade level
+const HOLD_UPGRADES=[null,
+ {cost:[900,500,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],ingots:8},
+ {cost:[0,900,600,300,0,0,0,0,0,0,0,0,0,0,0,0,0],ingots:14},
+ {cost:[0,0,0,800,500,300,0,0,0,0,0,0,0,0,0,0,0],ingots:22}];
+const SALVAGE_BOTS={count:3,cost:[1200,800,0,400,0,0,0,0,0,0,0,0,0,0,0,0,0],ingots:12};
+const DISMANTLE_SECONDS=20*60;     // a crew of three takes the hull apart in twenty minutes
+const SALVAGE_SPACE_PER=10;        // ten units of structural salvage fill one item-space
+
+// --- the objects ------------------------------------------------------------
+// size is item-space. Each type has its own small low-poly model, built from a
+// handful of shared primitives and colours (mat() caches materials by colour).
+const SV_CATS=['Books and media','Household and kitchen','Sports and recreation','Toys and hobbies','Technology','Furniture','Artifacts and unusual'];
+const SV={};   // id -> {id,name,cat,size,build}
+function svType(id,name,cat,size,build){SV[id]={id,name,cat,size,build}}
+const sph=(r,c,p,x=0,y=0,z=0,w=8)=>{const m=mesh(new THREE.SphereGeometry(r,w,Math.max(4,w-2)),c,p);m.position.set(x,y,z);return m};
+const tor=(r,t,c,p,x=0,y=0,z=0)=>{const m=mesh(new THREE.TorusGeometry(r,t,5,10),c,p);m.position.set(x,y,z);return m};
+const svCone=(r,h,c,p,x=0,y=0,z=0,n=8)=>{const m=mesh(new THREE.ConeGeometry(r,h,n),c,p);m.position.set(x,y,z);return m};
+// Books and media
+svType('hardcover','Hardcover Book',0,1,g=>{box(.34,.1,.26,'#8e3b46',g,0,.05,0);box(.32,.08,.24,'#f3ead2',g,.012,.05,0)});
+svType('paperback','Paperback',0,1,g=>{box(.24,.06,.17,'#2f8fbf',g,0,.03,0);box(.22,.045,.155,'#fffaf0',g,.01,.03,0)});
+svType('cookbook','Cookbook',0,1,g=>{box(.32,.09,.28,'#e0913a',g,0,.045,0);box(.1,.092,.1,'#fff',g,0,.046,0)});
+svType('magazine','Magazine',0,1,g=>{box(.28,.025,.21,'#d94c8c',g,0,.013,0);box(.12,.027,.06,'#ffe66b',g,.04,.014,.05)});
+svType('atlas','Atlas',0,1,g=>{box(.42,.07,.32,'#2c6e5a',g,0,.035,0);sph(.07,'#7cc7e8',g,0,.08,0,6)});
+svType('vinyl','Vinyl Record',0,1,g=>{cyl(.17,.17,.02,'#1d1d24',g,0,.01,0,14);cyl(.05,.05,.024,'#e8443a',g,0,.012,0,10)});
+svType('album','Photo Album',0,1,g=>{box(.36,.08,.3,'#6d4c8f',g,0,.04,0);box(.14,.082,.1,'#f0d9a8',g,0,.041,0)});
+// Household and kitchen
+svType('pan','Frying Pan',1,1,g=>{cyl(.18,.15,.05,'#3a3f47',g,0,.03,0,12);box(.26,.035,.05,'#3a2a20',g,.3,.05,0)});
+svType('pot','Cooking Pot',1,2,g=>{cyl(.17,.17,.2,'#a8b3bd',g,0,.1,0,10);tor(.17,.015,'#8a959f',g,0,.2,0).rotation.x=Math.PI/2;box(.08,.03,.04,'#3a2a20',g,.21,.18,0)});
+svType('kettle','Teakettle',1,1,g=>{sph(.14,'#e65a3c',g,0,.13,0);svCone(.05,.12,'#e65a3c',g,.14,.16,0).rotation.z=-1.1;tor(.08,.015,'#2b2b2b',g,0,.27,0)});
+svType('plate','Dinner Plate',1,1,g=>{cyl(.15,.12,.025,'#f4f1ea',g,0,.013,0,14);tor(.11,.012,'#5b8fd6',g,0,.026,0).rotation.x=Math.PI/2});
+svType('mug','Coffee Mug',1,1,g=>{cyl(.07,.065,.14,'#2f9e8f',g,0,.07,0,10);tor(.045,.014,'#2f9e8f',g,.08,.07,0)});
+svType('toaster','Toaster',1,2,g=>{box(.26,.18,.16,'#c9ced4',g,0,.09,0);box(.04,.02,.11,'#2b2b2b',g,-.05,.185,0);box(.04,.02,.11,'#2b2b2b',g,.05,.185,0)});
+svType('lamp','Table Lamp',1,2,g=>{cyl(.09,.11,.04,'#7a5a3c',g,0,.02,0);cyl(.018,.018,.32,'#c2a46a',g,0,.18,0);svCone(.15,.16,'#ffe9a6',g,0,.38,0,10)});
+svType('clock','Wall Clock',1,1,g=>{cyl(.15,.15,.05,'#f6f2e6',g,0,.15,0,14).rotation.x=Math.PI/2;tor(.15,.02,'#c0392b',g,0,.15,0);box(.012,.1,.01,'#222',g,0,.18,.03)});
+svType('plant','Houseplant',1,2,g=>{cyl(.11,.08,.16,'#c76b3e',g,0,.08,0);sph(.16,'#4caf50',g,0,.27,0,7);sph(.1,'#66c96a',g,.08,.36,.03,6)});
+svType('cutlery','Cutlery Set',1,1,g=>{box(.24,.02,.03,'#d8dde2',g,0,.01,-.04);box(.24,.02,.03,'#d8dde2',g,0,.01,0);box(.24,.02,.03,'#d8dde2',g,0,.01,.04)});
+// Sports and recreation
+svType('basketball','Basketball',2,2,g=>{sph(.15,'#e67e22',g,0,.15,0,10);tor(.151,.006,'#2b1b10',g,0,.15,0)});
+svType('soccer','Soccer Ball',2,2,g=>{sph(.14,'#f5f5f5',g,0,.14,0,7);sph(.05,'#222',g,0,.27,0,5)});
+svType('racket','Tennis Racket',2,2,g=>{tor(.12,.02,'#2d6cdf',g,0,.03,0).rotation.x=Math.PI/2;box(.2,.03,.035,'#2b2b2b',g,.22,.03,0)});
+svType('skateboard','Skateboard',2,2,g=>{box(.6,.03,.17,'#e0443a',g,0,.09,0);for(const x of [-.2,.2])for(const z of [-.07,.07])cyl(.035,.035,.03,'#f2d24b',g,x,.035,z,8).rotation.x=Math.PI/2});
+svType('dumbbell','Dumbbell',2,2,g=>{cyl(.025,.025,.3,'#9aa3ab',g,0,.06,0).rotation.z=Math.PI/2;for(const x of [-.14,.14])cyl(.07,.07,.06,'#2b2f36',g,x,.06,0,8).rotation.z=Math.PI/2});
+svType('fishing','Fishing Rod',2,2,g=>{cyl(.012,.02,.8,'#7a5a3c',g,0,.03,0,6).rotation.z=Math.PI/2;cyl(.04,.04,.04,'#c0392b',g,-.25,.05,0,8)});
+// Toys and hobbies
+svType('teddy','Teddy Bear',3,2,g=>{sph(.12,'#b07d4f',g,0,.12,0);sph(.08,'#b07d4f',g,0,.27,0);sph(.03,'#b07d4f',g,-.06,.33,0,5);sph(.03,'#b07d4f',g,.06,.33,0,5);sph(.02,'#3a2416',g,0,.27,.075,5)});
+svType('duck','Rubber Duck',3,1,g=>{sph(.08,'#ffd23f',g,0,.07,0);sph(.05,'#ffd23f',g,.05,.15,0);svCone(.025,.05,'#ff8c1a',g,.11,.15,0,6).rotation.z=-Math.PI/2});
+svType('boardgame','Board Game',3,2,g=>{box(.42,.06,.42,'#3f7fd9',g,0,.03,0);box(.2,.062,.2,'#f1c40f',g,0,.031,0)});
+svType('puzzlecube','Puzzle Cube',3,1,g=>{box(.13,.13,.13,'#e74c3c',g,0,.065,0);box(.131,.04,.131,'#2ecc71',g,0,.11,0);box(.131,.04,.131,'#3498db',g,0,.02,0)});
+svType('toyrobot','Toy Robot',3,1,g=>{box(.12,.14,.08,'#9b59b6',g,0,.1,0);box(.09,.08,.07,'#bfa2d6',g,0,.21,0);cyl(.008,.008,.06,'#333',g,0,.28,0,4)});
+svType('guitar','Guitar',3,4,g=>{sph(.16,'#c97b3a',g,-.12,.06,0,8).scale.y=.35;sph(.12,'#c97b3a',g,.08,.06,0,8).scale.y=.35;box(.42,.03,.06,'#5a3a22',g,.36,.06,0)});
+svType('drum','Hand Drum',3,2,g=>{cyl(.14,.14,.18,'#d35400',g,0,.09,0,10);cyl(.141,.141,.02,'#f3e2c0',g,0,.185,0,10)});
+svType('paints','Paint Set',3,1,g=>{box(.3,.03,.18,'#f4f1ea',g,0,.015,0);['#e74c3c','#3498db','#f1c40f','#2ecc71'].forEach((c,k)=>cyl(.025,.025,.02,c,g,-.1+k*.065,.035,0,6))});
+// Technology
+svType('radio','Radio',4,2,g=>{box(.3,.18,.12,'#a0522d',g,0,.09,0);cyl(.05,.05,.02,'#2b2b2b',g,-.06,.1,.06,10).rotation.x=Math.PI/2;cyl(.006,.006,.25,'#ccc',g,.1,.28,0,4)});
+svType('tv','Television',4,4,g=>{box(.46,.32,.24,'#4a4f57',g,0,.2,0);box(.36,.24,.01,'#6fd3e8',g,0,.21,.122)});
+svType('laptop','Laptop',4,2,g=>{box(.32,.02,.22,'#b8c0c8',g,0,.01,0);const s=box(.32,.2,.015,'#b8c0c8',g,0,.1,-.11);s.rotation.x=-.25;box(.28,.16,.004,'#3a8fd6',g,0,.1,-.1).rotation.x=-.25});
+svType('telescope','Telescope',4,4,g=>{for(const a of [0,2.1,4.2]){const l=cyl(.01,.01,.36,'#3b3b3b',g,Math.cos(a)*.08,.17,Math.sin(a)*.08,4);l.rotation.set(Math.sin(a)*.25,0,-Math.cos(a)*.25)}cyl(.045,.06,.5,'#f0f0f0',g,0,.4,0,10).rotation.z=1.1});
+svType('fan','Desk Fan',4,2,g=>{cyl(.08,.09,.03,'#2b2f36',g,0,.015,0);cyl(.015,.015,.2,'#2b2f36',g,0,.11,0);tor(.12,.012,'#7fb2d9',g,0,.25,0)});
+svType('headphones','Headphones',4,1,g=>{tor(.1,.014,'#222',g,0,.1,0);for(const x of [-.1,.1])cyl(.045,.045,.04,'#e74c3c',g,x,.04,0,10).rotation.z=Math.PI/2});
+svType('toolbox','Toolbox',4,2,g=>{box(.36,.16,.17,'#c0392b',g,0,.08,0);box(.2,.03,.03,'#2b2b2b',g,0,.19,0)});
+svType('wrench','Wrench',4,1,g=>{box(.3,.025,.045,'#9aa3ab',g,0,.013,0);tor(.04,.015,'#9aa3ab',g,.17,.013,0).rotation.x=Math.PI/2});
+// Furniture
+svType('stool','Stool',5,4,g=>{cyl(.15,.15,.05,'#e67e22',g,0,.42,0,10);for(const a of [0,2.1,4.2])cyl(.015,.015,.4,'#555',g,Math.cos(a)*.1,.2,Math.sin(a)*.1,4)});
+svType('armchair','Armchair',5,6,g=>{box(.5,.18,.46,'#3f7fd9',g,0,.15,0);box(.5,.36,.1,'#3f7fd9',g,0,.36,-.18);box(.08,.24,.46,'#335fae',g,-.25,.25,0);box(.08,.24,.46,'#335fae',g,.25,.25,0)});
+svType('sidetable','Side Table',5,4,g=>{cyl(.18,.18,.04,'#8b5a2b',g,0,.42,0,10);cyl(.03,.05,.4,'#6d4421',g,0,.2,0,6)});
+svType('rug','Rolled Rug',5,4,g=>{cyl(.08,.08,.6,'#a83f5a',g,0,.08,0,8).rotation.z=Math.PI/2;tor(.081,.01,'#f1c40f',g,.15,.08,0).rotation.y=Math.PI/2});
+// Artifacts and unusual
+svType('globe','Desk Globe',6,2,g=>{cyl(.07,.09,.04,'#5a3a22',g,0,.02,0);sph(.14,'#2f86c9',g,0,.2,0,8);sph(.07,'#3fae5a',g,.05,.24,.08,5)});
+svType('snowglobe','Snow Globe',6,1,g=>{cyl(.07,.08,.05,'#6d4421',g,0,.025,0);sph(.08,'#d6f1ff',g,0,.12,0,8).material=mat('#d6f1ff')});
+svType('fossil','Alien Fossil',6,2,g=>{box(.3,.08,.22,'#c9b38a',g,0,.04,0);tor(.06,.015,'#f3ead2',g,-.03,.085,0).rotation.x=Math.PI/2;tor(.035,.012,'#f3ead2',g,.06,.085,.02).rotation.x=Math.PI/2});
+svType('shipbottle','Ship in a Bottle',6,1,g=>{cyl(.07,.07,.3,'#bfe6d8',g,0,.07,0,8).rotation.z=Math.PI/2;box(.12,.04,.04,'#7a4a24',g,0,.06,0);box(.01,.07,.05,'#fff',g,0,.1,0)});
+svType('idol','Strange Idol',6,1,g=>{svCone(.08,.2,'#8e44ad',g,0,.1,0,5);sph(.05,'#f1c40f',g,0,.22,0,5)});
+svType('musicbox','Music Box',6,1,g=>{box(.2,.12,.14,'#b5651d',g,0,.06,0);box(.21,.02,.15,'#f1c40f',g,0,.125,0)});
+svType('crystalskull','Crystal Skull',6,1,g=>{sph(.09,'#9fe3f5',g,0,.1,0,7);box(.1,.05,.08,'#9fe3f5',g,0,.04,.02)});
+
+// --- the wreck ----------------------------------------------------------------
+// Layout coordinates in metres on the deck: x runs stern (-) to nose (+), z
+// across. Hull x in [-7.5,7.5], z in [-4.5,4.5]; a corridor down the middle
+// (|z|<1.2) with three rooms either side, each with a door onto it.
+const SV_ROOMS=[
+ {id:'cargo',name:'Cargo hold',x:[-7.5,-2.5],z:[1.2,4.5],floor:'#5b6670'},
+ {id:'quarters',name:'Crew quarters',x:[-2.5,2.5],z:[1.2,4.5],floor:'#6c5a7a'},
+ {id:'library',name:'Library',x:[2.5,7.5],z:[1.2,4.5],floor:'#7a5a3c'},
+ {id:'galley',name:'Galley',x:[-7.5,-2.5],z:[-4.5,-1.2],floor:'#8a8f7a'},
+ {id:'rec',name:'Recreation room',x:[-2.5,2.5],z:[-4.5,-1.2],floor:'#3f6f8f'},
+ {id:'engineering',name:'Engineering',x:[2.5,7.5],z:[-4.5,-1.2],floor:'#5a5a5a'}];
+// Every object aboard, by index. Index-stable: a save stores which indices are
+// gone, so this list may only ever be APPENDED to.
+const SV_ITEMS=[
+ // cargo hold
+ ['toolbox','cargo',-6.6,3.6],['wrench','cargo',-6.2,3.9],['wrench','cargo',-5.6,3.7],['rug','cargo',-4.4,3.8],['skateboard','cargo',-3.4,3.7],
+ ['boardgame','cargo',-6.6,2.1],['tv','cargo',-5.2,2.0],['stool','cargo',-3.3,2.2],['fishing','cargo',-4.6,2.7],
+ // crew quarters
+ ['teddy','quarters',-1.8,3.9],['album','quarters',-1.0,3.9],['paperback','quarters',-.3,4.0],['paperback','quarters',.2,4.0],['clock','quarters',1.0,4.0],
+ ['headphones','quarters',1.8,3.8],['lamp','quarters',1.9,2.1],['sidetable','quarters',-1.9,2.1],['magazine','quarters',.4,2.3],['duck','quarters',-.6,2.0],
+ // library
+ ['hardcover','library',3.1,4.0],['hardcover','library',3.6,4.0],['hardcover','library',4.1,4.0],['atlas','library',4.8,4.0],['cookbook','library',5.4,4.0],
+ ['magazine','library',6.0,4.0],['vinyl','library',6.7,3.8],['globe','library',6.7,2.2],['armchair','library',4.0,2.2],['paperback','library',5.3,2.3],['snowglobe','library',5.9,2.0],
+ // galley
+ ['pan','galley',-6.6,-3.8],['pot','galley',-6.0,-3.9],['kettle','galley',-5.3,-3.9],['toaster','galley',-4.6,-3.9],['mug','galley',-3.9,-3.8],['mug','galley',-3.5,-3.8],
+ ['plate','galley',-6.5,-2.1],['plate','galley',-6.1,-2.1],['plate','galley',-5.7,-2.1],['cutlery','galley',-4.8,-2.0],['plant','galley',-3.2,-2.1],['cookbook','galley',-4.0,-2.6],
+ // recreation room
+ ['basketball','rec',-1.8,-3.9],['soccer','rec',-1.2,-3.9],['racket','rec',-.5,-3.9],['dumbbell','rec',.3,-3.9],['dumbbell','rec',.8,-3.9],['guitar','rec',1.6,-3.6],
+ ['puzzlecube','rec',-1.9,-2.0],['boardgame','rec',-1.0,-2.1],['drum','rec',.1,-2.2],['paints','rec',1.0,-2.0],['toyrobot','rec',1.8,-2.0],['basketball','rec',-.4,-2.8],
+ // engineering
+ ['radio','engineering',3.2,-3.9],['laptop','engineering',4.0,-3.9],['fan','engineering',4.8,-3.9],['telescope','engineering',6.6,-3.6],['toolbox','engineering',5.6,-3.9],
+ ['fossil','engineering',3.3,-2.1],['shipbottle','engineering',4.3,-2.1],['idol','engineering',5.3,-2.0],['musicbox','engineering',6.2,-2.1],['crystalskull','engineering',6.8,-2.0],['wrench','engineering',4.8,-2.8]];
+// The hull comes apart in this order: what sticks out first, the skin next,
+// then the rooms, the deck last. Metal and machinery are fixed per section, so
+// the whole wreck holds exactly SV_TOTAL and no more.
+const SV_SECTIONS=[
+ {id:'fins',name:'Tail fins',metal:60,mach:0},{id:'engines',name:'Engines',metal:40,mach:120},
+ {id:'nose',name:'Nose cone',metal:80,mach:20},{id:'hull-n',name:'Port hull',metal:110,mach:0},
+ {id:'hull-s',name:'Starboard hull',metal:110,mach:0},{id:'hull-ends',name:'Bulkheads',metal:70,mach:10},
+ {id:'cargo',name:'Cargo hold',metal:50,mach:20},{id:'quarters',name:'Crew quarters',metal:40,mach:10},
+ {id:'library',name:'Library',metal:40,mach:10},{id:'galley',name:'Galley',metal:40,mach:20},
+ {id:'rec',name:'Recreation room',metal:40,mach:10},{id:'engineering',name:'Engineering',metal:50,mach:60},
+ {id:'deck',name:'Deck plating',metal:120,mach:0}];
+const SV_TOTAL=SV_SECTIONS.reduce((a,s)=>({metal:a.metal+s.metal,mach:a.mach+s.mach}),{metal:0,mach:0});
+
+// --- state (everything here is saved) ----------------------------------------
+const svEmpty=()=>({});
+let salvage=null;
+function salvageFresh(){return {
+ id:'avarra-derelict-1',found:false,taken:SV_ITEMS.map(()=>0),
+ pack:svEmpty(),hold:svEmpty(),delivered:svEmpty(),lifetime:svEmpty(),
+ holdLevel:0,
+ bots:'none',            // none | aboard | deployed | waiting (finished, by the bundles)
+ startedAt:0,            // when dismantling began; 0 = not started
+ lost:0,                 // objects left aboard when dismantling began
+ loaded:{metal:0,mach:0},        // taken off the bundles into the ship so far
+ holdSalvage:{metal:0,mach:0},   // structural salvage aboard the ship now
+ deliveredSalvage:{metal:0,mach:0}, // delivered home: available for orbital construction
+ notified:false,cleared:false}}
+salvage=salvageFresh();
+let svWreck=null;   // meshes, blockers and positions; rebuilt every session, never saved
+
+// --- derived, never stored twice ---------------------------------------------
+const svItemsLeft=()=>salvage.taken.reduce((a,t)=>a+(t?0:1),0);
+const svSpace=bag=>Object.entries(bag).reduce((a,[id,n])=>a+(SV[id]?SV[id].size*n:0),0);
+const svSalvageSpace=s=>Math.ceil((s.metal+s.mach)/SALVAGE_SPACE_PER);
+const holdCap=()=>HOLD_LEVELS[Math.min(salvage.holdLevel,HOLD_LEVELS.length-1)];
+const holdUsed=()=>svSpace(salvage.hold)+svSalvageSpace(salvage.holdSalvage);
+const holdFree=()=>Math.max(0,holdCap()-holdUsed());
+const packUsed=()=>svSpace(salvage.pack);
+function svProgress(now=Date.now()){
+ if(!salvage.startedAt)return 0;
+ return Math.min(1,Math.max(0,(now-salvage.startedAt)/1000/DISMANTLE_SECONDS));
+}
+// Sections are removed one after another as the crew works through them, each
+// in proportion to how much metal it holds.
+function svSectionsDone(p=svProgress()){
+ const total=SV_TOTAL.metal+SV_TOTAL.mach;let acc=0,n=0;
+ for(const s of SV_SECTIONS){acc+=s.metal+s.mach;if(acc/total<=p+1e-9)n++;else break}
+ return n;
+}
+function svRecovered(p=svProgress()){
+ const n=svSectionsDone(p),out={metal:0,mach:0};
+ for(let i=0;i<n;i++){out.metal+=SV_SECTIONS[i].metal;out.mach+=SV_SECTIONS[i].mach}
+ return out;
+}
+// What is floating in bundles beside the wreck: recovered, not yet loaded.
+function svFloating(){const r=svRecovered();return {metal:Math.max(0,r.metal-salvage.loaded.metal),mach:Math.max(0,r.mach-salvage.loaded.mach)}}
+const svComplete=()=>salvage.startedAt>0&&svSectionsDone()>=SV_SECTIONS.length;
+const svBeacon=()=>svComplete()&&!salvage.cleared;
+
+// --- building the wreck -------------------------------------------------------
+function svPlace(o,n,yaw=0,lift=0){
+ o.position.copy(ground(n,lift,SALVAGE_BODY));
+ const x=new THREE.Vector3(1,0,0).projectOnPlane(n).normalize(),z=new THREE.Vector3().crossVectors(x,n);
+ o.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x,n,z));
+ if(yaw)o.rotateY(yaw);
+ return o;
+}
+// Layout (x,z) to a point on Avarra. z is flipped so a mesh's own +z matches.
+const svN=(x,z)=>offsetNormal(svWreck.c,x,-z);
+function svPiece(section,x,z,yaw=0,lift=0){
+ const g=new THREE.Group();svPlace(g,svN(x,z),yaw,lift);
+ worlds[SALVAGE_BODY].details.add(g);
+ (svWreck.sections[section]||(svWreck.sections[section]=[])).push(g);
+ return g;
+}
+// A straight wall from (x0,z0) to (x1,z1): panels for the eye, a chain of
+// blockers for the feet. Gaps are doors.
+function svWall(section,x0,z0,x1,z1,colour,h=1.05,gaps=[]){
+ const len=Math.hypot(x1-x0,z1-z0),steps=Math.max(1,Math.round(len/0.9)),yaw=Math.atan2(-(z1-z0),x1-x0);
+ const inGap=t=>gaps.some(([a,b])=>t>=a&&t<=b);
+ for(let k=0;k<steps;k++){
+  const t=(k+.5)/steps;if(inGap(t*len))continue;
+  const g=svPiece(section,x0+(x1-x0)*t,z0+(z1-z0)*t,yaw);
+  box(len/steps+.06,h,.22,colour,g,0,h/2,0);
+  box(len/steps+.06,.08,.26,'#e9eef2',g,0,h+.02,0);
+ }
+ const bsteps=Math.max(1,Math.round(len/0.5));
+ for(let k=0;k<=bsteps;k++){
+  const t=k/bsteps;if(inGap(t*len))continue;
+  const b={n:svN(x0+(x1-x0)*t,z0+(z1-z0)*t),r:.3,region:SALVAGE_BODY,salvage:section};
+  blockers.push(b);(svWreck.blocks[section]||(svWreck.blocks[section]=[])).push(b);
+ }
+}
+// Somewhere flat and open on Avarra, clear of fields, pads and the landing.
+function svFindSite(){
+ const L=regions[SALVAGE_BODY].landing;
+ let best=null,bestScore=-1;
+ for(const away of [14,16,19,22,25,28,31,34,38])for(let a=0;a<24;a++){
+  const ang=a*Math.PI/12,c=offsetNormal(L,Math.cos(ang)*away,Math.sin(ang)*away);
+  // Measured from the wreck's own outline, not its centre: a pad or a find
+  // can sit close by, just not under it.
+  const marks=[...cargoPads.filter(p=>p.body===SALVAGE_BODY).map(p=>[p.n,3.4]),
+   ...(discoveries||[]).filter(d=>regionIndex(d.n)===SALVAGE_BODY).map(d=>[d.n,2.5]),
+   ...(caches||[]).filter(k=>regionIndex(k.n)===SALVAGE_BODY).map(k=>[k.n,2.5])];
+  let ok=true,h0=surfaceFor(c,SALVAGE_BODY),tilt=0;
+  for(let x=-9;x<=9&&ok;x+=1.5)for(let z=-6;z<=6&&ok;z+=1.5){
+   const n=offsetNormal(c,x,-z);
+   if(!canStand(n,SALVAGE_BODY)){ok=false;break}
+   if(deposits.some(d=>d.region===SALVAGE_BODY&&distance(d.n,n)<2.2)){ok=false;break}
+   if(marks.some(([m,r])=>distance(m,n)<r)){ok=false;break}
+   tilt=Math.max(tilt,Math.abs(surfaceFor(n,SALVAGE_BODY)-h0));
+  }
+  if(!ok)continue;
+  const score=10-tilt-away*.05;
+  if(score>bestScore){bestScore=score;best=c}
+ }
+ return best;
+}
+function buildSalvage(){
+ const c=svFindSite();
+ if(!c){console.warn('Salvage: no open ground on Avarra for the derelict');return}
+ svWreck={c,sections:{},blocks:{},items:[],bots:[],bundles:[],beacon:null,shownDone:-1};
+ clearScatterUnder(c,11);
+ const hull='#d9e1e8',stripe='#e8553a',inner='#b9c4cf';
+ // Deck, room by room (the floor tiles go last).
+ for(const r of SV_ROOMS)for(let x=r.x[0]+.5;x<r.x[1];x+=1)for(let z=r.z[0]+.45;z<r.z[1];z+=.9){
+  const g=svPiece('deck',x,z);box(1.02,.06,.92,r.floor,g,0,.03,0);
+ }
+ for(let x=-7;x<7.5;x+=1){const g=svPiece('deck',x,0);box(1.02,.06,2.42,'#46525c',g,0,.03,0);box(1.02,.065,.12,'#ffd23f',g,0,.035,0)}
+ // Outer hull: two long sides, two bulkheads. The stern bulkhead has the hatch.
+ svWall('hull-n',-7.5,4.5,7.5,4.5,hull,1.25);svWall('hull-s',-7.5,-4.5,7.5,-4.5,hull,1.25);
+ svWall('hull-ends',7.5,-4.5,7.5,4.5,hull,1.25);svWall('hull-ends',-7.5,-4.5,-7.5,4.5,hull,1.25,[[3.3,5.7]]);
+ for(let x=-6.5;x<7.5;x+=2){box(1.2,.16,.05,stripe,svPiece('hull-n',x,4.62),0,.75,0);box(1.2,.16,.05,stripe,svPiece('hull-s',x,-4.62),0,.75,0)}
+ // Rooms: dividers and corridor walls with a door each.
+ for(const r of SV_ROOMS){
+  const side=r.z[0]>0?1:-1,zc=side*1.2,door=[[(r.x[1]-r.x[0])/2-.95,(r.x[1]-r.x[0])/2+.95]];
+  svWall(r.id,r.x[0],zc,r.x[1],zc,inner,1.0,door);
+ }
+ for(const x of [-2.5,2.5])for(const side of [1,-1]){const id=SV_ROOMS.find(r=>r.x[0]===x&&r.z[0]*side>0).id;svWall(id,x,side*1.2,x,side*4.5,inner,1.0)}
+ // Fixtures: shelves, bunks, tables, stoves, consoles - the places things sit.
+ const shelf=(id,x,z,w)=>{const g=svPiece(id,x,z);box(w,.06,.5,'#8b6a4a',g,0,.02,0);box(w,.5,.06,'#7a5a3c',g,0,.25,-.24)};
+ shelf('cargo',-5,3.9,4.6);shelf('quarters',0,4.0,4.4);shelf('library',5,4.0,4.6);
+ shelf('galley',-5,-3.9,4.6);shelf('rec',0,-3.9,4.4);shelf('engineering',5,-3.9,4.6);
+ {const g=svPiece('quarters',0,2.2);box(1.6,.3,.7,'#5a7fb5',g,0,.15,0);box(.4,.12,.6,'#f4f1ea',g,-.55,.33,0)}
+ for(const [x,z] of [[-6.3,2.0],[-3.9,2.0]]){const g=svPiece('cargo',x,z);box(.9,.7,.9,'#a07a4a',g,0,.35,0);box(.92,.08,.92,'#7a5a3c',g,0,.55,0)}
+ {const g=svPiece('galley',-5.2,-2.0);box(2.4,.4,.7,'#c9ced4',g,0,.2,0)}
+ {const g=svPiece('engineering',5,-2.1);box(4.2,.35,.6,'#3a4450',g,0,.17,0);for(let k=0;k<5;k++)box(.2,.06,.2,['#2ecc71','#f1c40f','#e74c3c','#3498db','#9b59b6'][k],g,-1.6+k*.8,.38,0)}
+ {const g=svPiece('rec',0,-2.6);cyl(.5,.5,.05,'#2e8b57',g,0,.3,0,12);cyl(.06,.06,.3,'#555',g,0,.15,0,6)}
+ // Outside: nose, engines, fins - all detachable.
+ {const g=svPiece('nose',9.2,0,0,.9);const n=svCone(2.4,3.6,hull,g,0,0,0,8);n.rotation.z=-Math.PI/2;cyl(2.45,2.45,.25,stripe,g,-1.7,0,0,8).rotation.z=Math.PI/2}
+ for(const z of [2.6,-2.6]){const g=svPiece('engines',-8.6,z,0,.75);const e=cyl(.75,1.0,1.8,'#6c7a86',g,0,0,0,10);e.rotation.z=Math.PI/2;cyl(.6,.6,.1,'#ff8c42',g,-.95,0,0,10).rotation.z=Math.PI/2}
+ for(const z of [5.4,-5.4]){const g=svPiece('fins',-6,z);const f=box(3,.25,1.6,stripe,g,0,.35,0);f.rotation.x=z>0?-.35:.35}
+ {const g=svPiece('fins',-7,0);box(2.2,1.8,.22,stripe,g,0,1.1,0)}
+ // Blockers outside the hull for the solid bits, so nobody walks through an engine.
+ for(const [sec,x,z,r] of [['nose',8.6,0,1.6],['nose',10,0,1.0],['engines',-8.6,2.6,.95],['engines',-8.6,-2.6,.95],['fins',-6,5.5,.8],['fins',-5,5.4,.6],['fins',-6,-5.5,.8],['fins',-5,-5.4,.6]]){
+  const b={n:svN(x,z),r,region:SALVAGE_BODY,salvage:sec};blockers.push(b);(svWreck.blocks[sec]||(svWreck.blocks[sec]=[])).push(b);
+ }
+ // The objects.
+ SV_ITEMS.forEach(([type,room,x,z],i)=>{
+  const g=svPiece('items',x,z,(i*1.7)%(Math.PI*2),.06);
+  SV[type].build(g);g.scale.setScalar(1.35);
+  svWreck.items[i]={g,n:svN(x,z),type,room};
+ });
+ // The beacon and the bundle berth sit off the starboard side.
+ svWreck.berth=svN(0,-8.5);
+ rebuildRoutes(SALVAGE_BODY);
+}
+// Make the meshes agree with the saved state: taken objects gone, removed
+// sections gone (and their walls no longer block), bundles and beacon shown.
+function syncSalvageScene(){
+ if(!svWreck)return;
+ salvage.taken.forEach((t,i)=>{const it=svWreck.items[i];if(it)it.g.visible=!t&&!salvage.startedAt});
+ const done=svSectionsDone();
+ if(done!==svWreck.shownDone){
+  SV_SECTIONS.forEach((s,k)=>{
+   const gone=k<done;
+   for(const g of svWreck.sections[s.id]||[])g.visible=!gone;
+   for(const b of svWreck.blocks[s.id]||[]){
+    const at=blockers.indexOf(b);
+    if(gone&&at>=0)blockers.splice(at,1);else if(!gone&&at<0)blockers.push(b);
+   }
+  });
+  if(svWreck.shownDone>=0)rebuildRoutes(SALVAGE_BODY);
+  svWreck.shownDone=done;
+ }
+}
+
+// --- collecting ---------------------------------------------------------------
+function svNearItem(){
+ if(!svWreck||flight||activeRegion!==SALVAGE_BODY||salvage.startedAt)return null;
+ let best=null,bd=SALVAGE_REACH;
+ svWreck.items.forEach((it,i)=>{if(salvage.taken[i])return;const d=distance(player.n,it.n);if(d<bd){bd=d;best=i}});
+ return best;
+}
+function svAdd(bag,id,n){bag[id]=(bag[id]||0)+n;if(bag[id]<=0)delete bag[id]}
+function collectItem(i){
+ if(i==null||salvage.taken[i]||salvage.startedAt)return false;
+ const type=SV_ITEMS[i][0],t=SV[type];
+ if(packUsed()+t.size>PACK_CAP){toast('Pack full ('+packUsed()+'/'+PACK_CAP+') · carry it back to your ship to unload');sound(220,.2);return true}
+ salvage.taken[i]=1;svAdd(salvage.pack,type,1);svAdd(salvage.lifetime,type,1);
+ if(svWreck&&svWreck.items[i]){burst(ground(svWreck.items[i].n,.4,SALVAGE_BODY),'#ffe9a6',8);svWreck.items[i].g.visible=false}
+ toast('Collected '+t.name+' · pack '+packUsed()+'/'+PACK_CAP);sound(700,.12);
+ saveGame();updateUI();
+ return true;
+}
+// Into the ship at the landing, as far as the hold has room.
+function unloadPack(){
+ if(!nearBase())return false;
+ let moved=0;
+ for(const [id,n] of Object.entries(salvage.pack)){
+  const fit=Math.min(n,Math.floor(holdFree()/SV[id].size));
+  if(fit>0){svAdd(salvage.pack,id,-fit);svAdd(salvage.hold,id,fit);moved+=fit}
+ }
+ if(moved){toast('Stowed '+moved+' object'+(moved>1?'s':'')+' into the ship · hold '+holdUsed()+'/'+holdCap());sound(560,.2)}
+ else if(packUsed())toast('Ship hold full · '+holdUsed()+'/'+holdCap()+' \u00b7 unload it at the Orbital Base, or fit a cargo pod there');
+ return moved>0;
+}
+// The Orbital Base is home: the hold empties at its unloading point.
+function deliverHold(){
+ const f=stNear();if(activeRegion!==SALVAGE_HOME||!f||f.id!=='unload')return false;
+ const objs=Object.values(salvage.hold).reduce((a,b)=>a+b,0),sal=salvage.holdSalvage.metal+salvage.holdSalvage.mach;
+ if(!objs&&!sal)return false;
+ for(const [id,n] of Object.entries(salvage.hold))svAdd(salvage.delivered,id,n);
+ salvage.hold={};
+ salvage.deliveredSalvage.metal+=salvage.holdSalvage.metal;salvage.deliveredSalvage.mach+=salvage.holdSalvage.mach;
+ salvage.holdSalvage={metal:0,mach:0};
+ toast('Unloaded into orbital storage'+(objs?' · '+objs+' object'+(objs>1?'s':''):'')+(sal?' · '+fmt(sal)+' structural salvage':''));sound(620,.3);
+ svCheckCleared();
+ return true;
+}
+let svUnloadPause=0;
+function tickSalvage(dt){
+ if(!svWreck)return;
+ if(!salvage.found&&activeRegion===SALVAGE_BODY&&!flight&&distance(player.n,svWreck.c)<20){
+  salvage.found=true;toast('An abandoned spacecraft · walk in through the stern hatch and see what was left aboard');sound(500,.4);saveGame();
+ }
+ // Unload and deliver by standing at the ship, the way minerals bank.
+ svUnloadPause=Math.max(0,svUnloadPause-dt);
+ if(nearBase()&&!flight){
+  let changed=false;
+  if(packUsed()&&!svUnloadPause){changed=unloadPack();if(packUsed())svUnloadPause=6}   // a full hold warns every few seconds, not every frame
+  if(changed)saveGame();
+ }
+ if(salvage.bots==='deployed'&&svComplete())salvage.bots='waiting';
+ // The completion notice, once per operation.
+ if(svComplete()&&!salvage.notified){
+  salvage.notified=true;
+  toast('Salvage ready · the bots have finished the wreck on Avarra · its beacon is lit');sound(760,.5);saveGame();
+ }
+ syncSalvageScene();syncStation();
+ animateSalvage(dt);animateStation(dt);
+}
+
+// --- salvage bots and dismantling -----------------------------------------------
+// Built at the orbital workshop, from materials anywhere in the network.
+const atStationWorkshop=()=>{const f=stNear();return !!f&&(f.id==='workshop'||f.id==='bay')};
+function buySalvageBots(){
+ if(!atStationWorkshop()||salvage.bots!=='none')return;
+ if(ingots<SALVAGE_BOTS.ingots){toast('Needs '+SALVAGE_BOTS.ingots+' aluminum ingots');return}
+ if(!canPayNetwork(SALVAGE_BOTS.cost,ORBITAL)){toast('Still needs '+bill(missingNetwork(SALVAGE_BOTS.cost,ORBITAL)));return}
+ payNetwork(SALVAGE_BOTS.cost,ORBITAL,'Salvage bots');
+ ingots-=SALVAGE_BOTS.ingots;
+ salvage.bots='aboard';
+ toast('Salvage bot crew assembled \u00b7 three bots aboard your ship \u00b7 take them to the wreck');sound(650,.3);
+ saveGame();updateUI();
+}
+const svAtWreck=()=>svWreck&&activeRegion===SALVAGE_BODY&&!flight&&distance(player.n,svWreck.c)<13;
+function startDismantling(){
+ if(salvage.startedAt||salvage.bots!=='aboard'||!svAtWreck())return;
+ salvage.lost=svItemsLeft();
+ salvage.startedAt=Date.now();salvage.bots='deployed';salvage.notified=false;
+ toast('Dismantling begins'+(salvage.lost?' · '+salvage.lost+' objects were left aboard':'')+' · the bots work on their own, even while you are away');
+ sound(420,.4);saveGame();closeSheet();updateUI();
+}
+function loadSalvage(){
+ if(!svWreck||activeRegion!==SALVAGE_BODY||flight||distance(player.n,svWreck.berth)>6)return;
+ const f=svFloating();
+ let room=holdFree()*SALVAGE_SPACE_PER;
+ const take={metal:0,mach:0};
+ for(const k of ['mach','metal']){const n=Math.min(f[k],room);take[k]=n;room-=n}
+ // One transaction, then one save: a crash between them cannot load twice.
+ salvage.loaded.metal+=take.metal;salvage.loaded.mach+=take.mach;
+ salvage.holdSalvage.metal+=take.metal;salvage.holdSalvage.mach+=take.mach;
+ if(svComplete()&&salvage.bots!=='none'&&salvage.bots!=='aboard')salvage.bots='aboard';
+ const left=svFloating(),got=take.metal+take.mach;
+ toast(got?'Loaded '+fmt(got)+' salvage · hold '+holdUsed()+'/'+holdCap()+(left.metal+left.mach?' · '+fmt(left.metal+left.mach)+' still waiting':' · all of it'):'Ship hold full \u00b7 unload it at the Orbital Base first');
+ sound(got?600:220,.25);svCheckCleared();saveGame();updateUI();
+}
+function svCheckCleared(){
+ const f=svFloating();
+ if(svComplete()&&!f.metal&&!f.mach&&!salvage.cleared){salvage.cleared=true;if(salvage.bots!=='none')salvage.bots='aboard';toast('The wreck site on Avarra is cleared');}
+}
+
+// --- what moves: bots, bundles, beacon ------------------------------------------
+function svBot(){
+ const g=new THREE.Group();
+ box(.42,.3,.36,'#ffb627',g,0,.32,0);sph(.16,'#7fd6f2',g,0,.52,0,8);
+ for(const z of [-.2,.2])cyl(.1,.1,.08,'#2b2f36',g,0,.12,z,10).rotation.x=Math.PI/2;
+ const arm=box(.32,.06,.06,'#c0392b',g,.3,.36,0);
+ g.scale.setScalar(1.3);g.userData.arm=arm;
+ return g;
+}
+function animateSalvage(dt){
+ if(!svWreck||activeRegion!==SALVAGE_BODY)return;
+ const t=performance.now()/1000;
+ // Bots: out while there is work, waiting by the bundles after.
+ const want=salvage.bots==='deployed'||salvage.bots==='waiting'?SALVAGE_BOTS.count:0;
+ while(svWreck.bots.length<want){const g=svBot();worlds[SALVAGE_BODY].details.add(g);svWreck.bots.push({g,phase:svWreck.bots.length*2.1})}
+ while(svWreck.bots.length>want){const b=svWreck.bots.pop();b.g.removeFromParent()}
+ const done=svSectionsDone(),next=SV_SECTIONS[done];
+ svWreck.bots.forEach((b,k)=>{
+  let x,z;
+  if(next&&!svComplete()){
+   const hot=next.id==='nose'?[8,0]:next.id==='engines'?[-8,k%2?2.6:-2.6]:next.id==='fins'?[-6,k%2?5:-5]:next.id==='hull-n'?[-5+k*5,4.2]:next.id==='hull-s'?[-5+k*5,-4.2]:next.id==='hull-ends'?[k%2?7:-7,-3+k*3]:next.id==='deck'?[-5+k*5,0]:(()=>{const r=SV_ROOMS.find(r=>r.id===next.id);return r?[(r.x[0]+r.x[1])/2+(k-1)*1.4,(r.z[0]+r.z[1])/2]:[0,0]})();
+   x=hot[0]+Math.sin(t*.8+b.phase)*.6;z=hot[1]+Math.cos(t*.7+b.phase)*.5;
+   if(Math.random()<dt*4)burst(ground(svN(x,z),.9,SALVAGE_BODY),'#ffd27a',2);
+  }else{x=-2+k*2;z=-7.2+Math.sin(t+b.phase)*.2}
+  svPlace(b.g,svN(x,z),t*.6+b.phase,0);
+  b.g.userData.arm.rotation.z=Math.sin(t*9+b.phase)*.4;
+ });
+ // Bundles: one per 120 units still floating, up to eight, bobbing on tethers.
+ const f=svFloating(),count=Math.min(8,Math.ceil((f.metal+f.mach)/120));
+ while(svWreck.bundles.length<count){
+  const g=new THREE.Group(),k=svWreck.bundles.length;
+  box(.9,.7,.9,k%3===1?'#7a8fa6':'#a3b1bf',g,0,0,0);box(.94,.12,.94,'#ffb627',g,0,0,0);box(.12,.74,.94,'#ffb627',g,0,0,0);
+  const tether=cyl(.02,.02,1.6,'#e9eef2',g,0,-1.15,0,4);tether.userData.t=1;
+  worlds[SALVAGE_BODY].details.add(g);svWreck.bundles.push({g,k});
+ }
+ while(svWreck.bundles.length>count){svWreck.bundles.pop().g.removeFromParent()}
+ svWreck.bundles.forEach(b=>svPlace(b.g,svN(-3.5+(b.k%4)*2.3,-8.8-Math.floor(b.k/4)*1.8),b.k*.7,2+Math.sin(t*1.3+b.k)*.18));
+ // Beacon: lit from completion until the site is cleared.
+ if(svBeacon()&&!svWreck.beacon){
+  const g=new THREE.Group();cyl(.08,.12,2.6,'#e9eef2',g,0,1.3,0,6);
+  const lamp=sph(.28,'#ff3b30',g,0,2.75,0,8);g.userData.lamp=lamp;
+  svPlace(g,svN(-6.5,-8.6));worlds[SALVAGE_BODY].details.add(g);svWreck.beacon=g;
+ }
+ if(!svBeacon()&&svWreck.beacon){svWreck.beacon.removeFromParent();svWreck.beacon=null}
+ if(svWreck.beacon){const on=Math.sin(t*5)>0;svWreck.beacon.userData.lamp.material=mat(on?'#ff3b30':'#5a1a16');svWreck.beacon.userData.lamp.scale.setScalar(on?1.15:.9)}
+}
+
+// --- prompts, travel, panels ------------------------------------------------------
+// The contextual action, on the same button supply caches use.
+function salvagePrompt(){
+ {const sp=stationPrompt();if(sp)return sp}
+ const i=svNearItem();
+ if(i!==null){const t=SV[SV_ITEMS[i][0]];return {label:'Collect '+t.name+(packUsed()+t.size>PACK_CAP?' · pack full':''),go:()=>collectItem(i)}}
+ if(svWreck&&activeRegion===SALVAGE_BODY&&!flight){
+  if(distance(player.n,svWreck.berth)<6&&salvage.startedAt){
+   const f=svFloating();
+   if(f.metal+f.mach>0)return {label:'Load salvage · '+fmt(f.metal+f.mach)+' waiting',go:loadSalvage};
+  }
+  if(!salvage.startedAt&&salvage.bots==='aboard'&&svAtWreck())return {label:'Begin dismantling…',go:()=>openSheet('dismantle')};
+ }
+ return null;
+}
+function salvageTravelTag(i){
+ if(i!==SALVAGE_BODY||!salvage.found)return '';
+ const s=salvage.cleared?'CLEARED':svBeacon()?'SALVAGE READY':salvage.startedAt?'Dismantling · '+Math.round(svProgress()*100)+'%':'Derelict · '+svItemsLeft()+' objects aboard';
+ return '<span class="sv-tag'+(svBeacon()?' ready':'')+'">'+s+'</span>';
+}
+function svBagHtml(bag,empty){
+ const ids=Object.keys(bag).filter(id=>bag[id]>0&&SV[id]);
+ if(!ids.length)return '<p class="sb-empty">'+empty+'</p>';
+ let h='';
+ SV_CATS.forEach((c,ci)=>{
+  const row=ids.filter(id=>SV[id].cat===ci).sort((a,b)=>SV[a].name.localeCompare(SV[b].name));
+  if(!row.length)return;
+  h+='<p class="sv-cat">'+c+'</p><div class="sv-items">'+row.map(id=>'<span>'+SV[id].name+(bag[id]>1?' <b>×'+bag[id]+'</b>':'')+'</span>').join('')+'</div>';
+ });
+ return h;
+}
+function salvageHtml(){
+ const s=salvage,tabs=[['pack','Carrying'],['hold','Ship'],['home','Orbital storage'],['all','Collection']];
+ const tab=svTab;
+ let h='<div class="sv-meter"><span>Pack <b>'+packUsed()+'/'+PACK_CAP+'</b></span><span>Ship hold <b>'+holdUsed()+'/'+holdCap()+'</b></span>'
+  +'<span>'+Object.keys(s.lifetime).length+' of '+Object.keys(SV).length+' kinds found</span></div>';
+ h+='<div class="sv-tabs">'+tabs.map(([k,l])=>'<button data-do="svtab" data-tab="'+k+'"'+(k===tab?' class="on"':'')+'>'+l+'</button>').join('')+'</div>';
+ if(tab==='pack')h+=svBagHtml(s.pack,'Nothing in your pack. Objects are collected aboard the wreck on Avarra.');
+ if(tab==='hold'){
+  h+=svBagHtml(s.hold,'The ship hold has no objects in it.');
+  if(s.holdSalvage.metal+s.holdSalvage.mach)h+='<p class="sv-cat">Structural salvage</p><div class="sv-items"><span>Hull metal <b>'+fmt(s.holdSalvage.metal)+'</b></span><span>Machinery <b>'+fmt(s.holdSalvage.mach)+'</b></span></div>';
+  h+='<p class="sb-note">Unload the hold at the Orbital Base\u2019s cargo unloading point. Cargo pods are fitted at its workshop.</p>';
+  const nx=null;
+  if(nx){const ok=false;
+   h+='<div class="sb-row"><div class="sb-top"><b>Cargo pod '+(s.holdLevel+1)+' · hold '+holdCap()+' → '+HOLD_LEVELS[s.holdLevel+1]+'</b>'
+    +'<button class="sb-go" data-do="holdup"'+(ok?'':' disabled')+'>Add pod</button></div><div class="sb-owed">'
+    +nx.cost.map((n,i)=>n?'<span class="sb-min">'+swatch(i)+fmt(n)+' '+names[i].toLowerCase()+'</span>':'').join('')+'<span class="sb-min">'+nx.ingots+' ingots</span>'
+    +(nearBase()?'':' <em>at your ship</em>')+'</div></div>';}
+  else h+='<p class="sb-note">The hold has every cargo pod.</p>';
+ }
+ if(tab==='home'){
+  h+='<p class="sb-note">Orbital storage \u00b7 kept aboard the Orbital Base.</p>'+svBagHtml(s.delivered,'Nothing in orbital storage yet. Unload your hold at the Orbital Base.');
+  if(s.deliveredSalvage.metal+s.deliveredSalvage.mach)h+='<p class="sv-cat">Structural salvage · for future orbital construction</p><div class="sv-items"><span>Hull metal <b>'+fmt(s.deliveredSalvage.metal)+'</b></span><span>Machinery <b>'+fmt(s.deliveredSalvage.mach)+'</b></span></div>';
+ }
+ if(tab==='all'){
+  let all='';
+  SV_CATS.forEach((c,ci)=>{const ids=Object.keys(SV).filter(id=>SV[id].cat===ci);
+   all+='<p class="sv-cat">'+c+'</p><div class="sv-items">'+ids.map(id=>s.lifetime[id]?'<span>'+SV[id].name+(s.lifetime[id]>1?' <b>×'+s.lifetime[id]+'</b>':'')+'</span>':'<span class="unk">?</span>').join('')+'</div>'});
+  h+=all;
+ }
+ // The wreck and the crew, in one line each.
+ h+='<p class="sv-cat">The wreck on Avarra</p><p class="sb-note">'+(!s.found?'Not found yet.':s.cleared?'Cleared.':svBeacon()?'Salvage ready · '+fmt(svFloating().metal+svFloating().mach)+' waiting in bundles by the beacon.'
+  :s.startedAt?'Dismantling · '+Math.round(svProgress()*100)+'% · '+svSectionsDone()+'/'+SV_SECTIONS.length+' sections · '+fmt(svFloating().metal+svFloating().mach)+' in bundles'
+  :svItemsLeft()+' of '+SV_ITEMS.length+' objects still aboard')+'</p>';
+ h+='<p class="sb-note">Salvage bots: '+({none:'not built \u00b7 the Orbital Base workshop',aboard:'three aboard your ship',deployed:'working the wreck',waiting:'waiting by the bundles'}[s.bots]||s.bots)+'</p>';
+ return ['Salvage',h];
+}
+let svTab='pack';
+function dismantleHtml(){
+ const left=svItemsLeft();
+ return ['Begin dismantling?','<p class="sv-warn">Any objects left aboard will be lost when dismantling begins.</p>'
+  +'<p class="sb-note">'+(left?left+' object'+(left>1?'s are':' is')+' still aboard.':'Nothing is left aboard.')+' The three bots will take the hull apart over about '+Math.round(DISMANTLE_SECONDS/60)+' minutes, even while you are elsewhere, and pack it into bundles for you to collect.</p>'
+  +'<div class="sb-acts"><button class="sb-go danger" data-do="dismantle">Yes, dismantle it</button><button class="sb-plan wide" data-do="close">Not yet</button></div>'];
+}
+function upgradeHold(){
+ const nx=HOLD_UPGRADES[salvage.holdLevel+1];
+ if(!nx||!atStationWorkshop()||ingots<nx.ingots||!canPayNetwork(nx.cost,ORBITAL))return;
+ payNetwork(nx.cost,ORBITAL,'Cargo pod');ingots-=nx.ingots;
+ salvage.holdLevel++;placeCargoPods();
+ toast('Cargo pod fitted · the hold now takes '+holdCap());sound(620,.3);saveGame();updateUI();
+}
+// The pods are shown where they were fitted: docked at the Orbital Base,
+// beside the ship's berth - never on a planet's surface.
+let cargoPods=[];
+function placeCargoPods(){
+ for(const p of cargoPods)p.removeFromParent();cargoPods=[];
+ for(const b of [ORBITAL])for(let k=0;k<salvage.holdLevel;k++){
+  const g=new THREE.Group(),n=offsetNormal(regions[b].landing,-4.6,(k-1)*1.25);
+  cyl(.48,.48,1.0,'#e9eef2',g,0,.5,0,10);cyl(.5,.5,.12,'#ffb627',g,0,.62,0,10);sph(.48,'#e9eef2',g,0,1.0,0,10).scale.y=.5;
+  g.position.copy(ground(n,0,b));g.quaternion.setFromUnitVectors(UP,n);
+  worlds[b].details.add(g);cargoPods.push(g);
+ }
+}
+// --- save / load ------------------------------------------------------------------
+function salvageSave(){
+ const s=salvage;
+ return {v:1,id:s.id,found:s.found,taken:s.taken.join(''),pack:s.pack,hold:s.hold,delivered:s.delivered,lifetime:s.lifetime,
+  holdLevel:s.holdLevel,bots:s.bots,startedAt:s.startedAt,lost:s.lost,
+  sectionsRemoved:svSectionsDone(),recovered:svRecovered(),floating:svFloating(),
+  loaded:s.loaded,holdSalvage:s.holdSalvage,deliveredSalvage:s.deliveredSalvage,
+  beacon:svBeacon(),notified:s.notified,cleared:s.cleared};
+}
+function salvageLoad(d){
+ salvage=salvageFresh();
+ if(!d||typeof d!=='object')return;
+ const bag=o=>{const out={};if(o&&typeof o==='object')for(const k in o){const n=Math.floor(Number(o[k]));if(SV[k]&&n>0)out[k]=n}return out};
+ const pair=o=>({metal:Math.max(0,Math.floor(Number(o?.metal)||0)),mach:Math.max(0,Math.floor(Number(o?.mach)||0))});
+ salvage.found=!!d.found;
+ const t=typeof d.taken==='string'?d.taken:'';
+ salvage.taken=SV_ITEMS.map((_,i)=>t[i]==='1'?1:0);
+ salvage.pack=bag(d.pack);salvage.hold=bag(d.hold);salvage.delivered=bag(d.delivered);salvage.lifetime=bag(d.lifetime);
+ salvage.holdLevel=Math.max(0,Math.min(HOLD_LEVELS.length-1,Math.floor(Number(d.holdLevel)||0)));
+ salvage.bots=['none','aboard','deployed','waiting'].includes(d.bots)?d.bots:'none';
+ salvage.startedAt=Math.max(0,Number(d.startedAt)||0);
+ if(salvage.startedAt>Date.now())salvage.startedAt=Date.now();
+ salvage.lost=Math.max(0,Math.floor(Number(d.lost)||0));
+ salvage.loaded=pair(d.loaded);salvage.holdSalvage=pair(d.holdSalvage);salvage.deliveredSalvage=pair(d.deliveredSalvage);
+ // Never more loaded than the wreck ever held.
+ salvage.loaded.metal=Math.min(salvage.loaded.metal,SV_TOTAL.metal);salvage.loaded.mach=Math.min(salvage.loaded.mach,SV_TOTAL.mach);
+ salvage.notified=!!d.notified;salvage.cleared=!!d.cleared;
+ if(salvage.bots==='deployed'&&svComplete())salvage.bots='waiting';
+ placeCargoPods();
+}
+
+// A small readout under the pack tile once the wreck is known: what you carry
+// and what the ship holds. Tap it for the whole catalog.
+function svPill(){
+ let b=document.getElementById('sv-pill');
+ if(!b){b=document.createElement('button');b.id='sv-pill';b.type='button';$('game').append(b);
+  b.addEventListener('click',e=>{e.stopPropagation();if(sheetMode==='salvage')closeSheet();else openSheet('salvage')})}
+ const show=salvage.found&&!flight;b.hidden=!show;
+ if(show){const t='\u{1F9F8} Pack '+packUsed()+'/'+PACK_CAP+' · Hold '+holdUsed()+'/'+holdCap()+(svBeacon()?' · SALVAGE READY':'');if(b.textContent!==t)b.textContent=t}
+}
+
+// ===========================================================================
+// ORBITAL SALVAGE & CONSTRUCTION BASE
+//
+// Sprocket's own station, in open space. It is a Travel destination - region
+// ORBITAL, flagged station:true - but not a planet: no terrain, no minerals, no
+// storage id, nothing to mine. Its deck is a small flat-shaded cap of the same
+// radius every world uses, so walking, the camera and flight need nothing new;
+// terrainWalkable() just keeps Sprocket inside the rail.
+//
+// Everything built for salvage lives here: the workshop that makes salvage
+// bots and cargo pods, the unloading point, collection storage, structural
+// storage, and the ground set aside for orbital construction. The twelve
+// planets keep only what they already had.
+// ===========================================================================
+const STATION_DECK=10.2;          // walkable radius of the deck
+const ST_FACILITIES=[
+ {id:'unload',name:'Cargo unloading point',x:-3.2,z:4.4,r:1.0},
+ {id:'collection',name:'Collection storage',x:2.6,z:6.9,r:1.4},
+ {id:'workshop',name:'Orbital workshop',x:7.0,z:2.4,r:1.4},
+ {id:'bay',name:'Salvage-bot assembly bay',x:6.8,z:-3.4,r:1.3},
+ {id:'structural',name:'Structural storage',x:2.4,z:-7.0,r:1.4},
+ {id:'construction',name:'Reserved for orbital construction',x:-5.6,z:-5.4,r:0}];
+let stWorld=null;   // meshes, rebuilt every session from saved state
+const stL=()=>regions[ORBITAL].landing;
+const stN=(x,z)=>offsetNormal(stL(),x,-z);
+function stPlace(o,n,yaw=0,lift=0){
+ o.position.copy(n.clone().multiplyScalar(R+lift));
+ const x=new THREE.Vector3(1,0,0).projectOnPlane(n).normalize(),z=new THREE.Vector3().crossVectors(x,n);
+ o.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x,n,z));
+ if(yaw)o.rotateY(yaw);
+ return o;
+}
+function stPiece(x,z,yaw=0,lift=0){const g=new THREE.Group();stPlace(g,stN(x,z),yaw,lift);worlds[ORBITAL].details.add(g);return g}
+const stationWalkable=n=>distance(n,stL())<STATION_DECK;
+function stBlock(x,z,r){blockers.push({n:stN(x,z),r,region:ORBITAL,station:true})}
+function buildStation(){
+ const d=worlds[ORBITAL].details,L=stL(),q=new THREE.Quaternion().setFromUnitVectors(UP,L);
+ const th=(STATION_DECK+.9)/R;
+ // The deck and the hull under it.
+ const deck=mesh(new THREE.SphereGeometry(R-.02,56,8,0,Math.PI*2,0,th),'#3d4a5c',d);deck.quaternion.copy(q);deck.receiveShadow=true;
+ const under=mesh(new THREE.SphereGeometry(R-1.6,40,6,0,Math.PI*2,0,th*.92),'#232c38',d);under.quaternion.copy(q);under.material.side=THREE.DoubleSide;
+ const keel=mesh(new THREE.ConeGeometry(4.2,6,10),'#2c3644',d);keel.quaternion.copy(q);keel.position.copy(L.clone().multiplyScalar(R-4.4));keel.rotateX(Math.PI);
+ for(const [rad,col,t] of [[STATION_DECK+.9,'#ffb627',.32],[STATION_DECK*.55,'#ffd23f',.05],[3.0,'#ffd23f',.05]]){
+  const a=rad/R,ring=mesh(new THREE.TorusGeometry(R*Math.sin(a),t,6,64),col,d);
+  ring.quaternion.copy(q);ring.rotateX(Math.PI/2);ring.position.copy(L.clone().multiplyScalar(R*Math.cos(a)+.03));
+ }
+ // A rail all the way round.
+ for(let k=0;k<28;k++){const a=k/28*Math.PI*2,g=stPiece(Math.cos(a)*(STATION_DECK+.55),Math.sin(a)*(STATION_DECK+.55));cyl(.07,.07,.9,'#e9eef2',g,0,.45,0,5)}
+ // Out into space: solar wings, an antenna, a slow ring.
+ for(const s of [1,-1]){
+  const arm=stPiece(s*(STATION_DECK+2.2),0,0,.4);box(3.2,.18,.3,'#9aa3ab',arm,0,0,0);
+  for(let k=0;k<3;k++){const p=stPiece(s*(STATION_DECK+4.5+k*2.3),0,0,.4);box(2.1,.06,4.6,'#2f5fa8',p,0,0,0);box(2.12,.07,.1,'#cfd6dd',p,0,0,0)}
+ }
+ {const g=stPiece(-7.2,5.6);cyl(.09,.14,4.2,'#cfd6dd',g,0,2.1,0,6);cyl(.7,.08,.3,'#e9eef2',g,0,4.1,0,10);sph(.16,'#ff3b30',g,0,4.35,0,6)}
+ {const g=new THREE.Group();g.quaternion.copy(q);g.position.copy(L.clone().multiplyScalar(R-2.2));d.add(g);
+  const ring=tor(STATION_DECK+5.5,.35,'#8fa0b2',g,0,0,0);ring.rotation.x=Math.PI/2;stWorld={ring:g}}
+ // Unloading point: a hatch with a conveyor, beside the docked ship.
+ {const g=stPiece(-3.2,4.4,.4);box(1.8,.12,1.4,'#2b3440',g,0,.06,0);box(1.84,.13,.16,'#ffb627',g,0,.07,-.62);box(1.84,.13,.16,'#ffb627',g,0,.07,.62);
+  box(.6,.5,1.3,'#5d6b7a',g,-.95,.25,0);for(let k=0;k<4;k++)cyl(.08,.08,1.2,'#9aa3ab',g,-.6+k*.4,.16,0,6).rotation.x=Math.PI/2;stBlock(-3.9,4.4,.5)}
+ // Collection storage: a little warehouse whose shelves fill with what you deliver.
+ {const g=stPiece(2.6,6.9);box(3.2,1.7,1.6,'#e8d6b0',g,0,.85,-.2);box(3.3,.16,1.7,'#c0392b',g,0,1.75,-.2);
+  for(const y of [.35,.8,1.25])box(3.0,.06,.55,'#8b6a4a',g,0,y,.62);stWorld.collection=new THREE.Group();g.add(stWorld.collection);stBlock(2.6,7.1,1.5);stBlock(1.4,7.1,.9);stBlock(3.8,7.1,.9)}
+ // Structural storage: a racked yard; crates appear as salvage is delivered.
+ {const g=stPiece(2.4,-7.0);box(3.4,.1,2.2,'#2b3440',g,0,.05,0);for(const x of [-1.6,1.6])box(.12,1.6,2.2,'#7a8fa6',g,x,.8,0);
+  stWorld.yard=new THREE.Group();g.add(stWorld.yard);stBlock(2.4,-7.0,1.5);stBlock(1.2,-7.0,.9);stBlock(3.6,-7.0,.9)}
+ // Orbital workshop: bench, press and terminal.
+ {const g=stPiece(7.0,2.4,-Math.PI/2);box(2.6,.9,1.2,'#d35400',g,0,.45,0);box(2.7,.1,1.3,'#e9eef2',g,0,.92,0);box(.8,1.3,.6,'#5d6b7a',g,-.8,1.45,-.2);
+  box(.5,.4,.08,'#6fd3e8',g,.7,1.3,-.3);cyl(.18,.18,.5,'#9aa3ab',g,.1,1.2,.2,8);stBlock(7.0,2.4,1.3)}
+ // Salvage-bot assembly bay: cradles and a gantry arm.
+ {const g=stPiece(6.8,-3.4,-Math.PI/2);box(2.8,.1,1.8,'#2b3440',g,0,.05,0);for(let k=0;k<3;k++)cyl(.35,.42,.18,'#ffb627',g,-.9+k*.9,.14,0,10);
+  for(const x of [-1.4,1.4])box(.12,1.9,.12,'#9aa3ab',g,x,.95,-.8);box(2.9,.14,.14,'#9aa3ab',g,0,1.9,-.8);box(.2,.5,.2,'#c0392b',g,.3,1.6,-.6);stBlock(6.8,-3.4,1.2)}
+ // The ground kept clear for what gets built next: marked out, not built on.
+ {const g=stPiece(-5.6,-5.4,.6);box(4.2,.04,3.4,'#2a3a4a',g,0,.02,0);
+  for(const [x,z] of [[-2,-1.6],[2,-1.6],[-2,1.6],[2,1.6]]){box(.5,.06,.12,'#ffd23f',g,x*.95,.05,z);box(.12,.06,.5,'#ffd23f',g,x,.05,z*.95);cyl(.06,.06,1.2,'#cfd6dd',g,x,.6,z,5)}
+  box(4.1,.08,.08,'#cfd6dd',g,0,1.2,-1.6);box(4.1,.08,.08,'#cfd6dd',g,0,1.2,1.6)}
+ syncStation(true);
+}
+let stShown='';
+function syncStation(force){
+ if(!stWorld)return;
+ const key=JSON.stringify([salvage.delivered,salvage.deliveredSalvage,salvage.holdLevel]);
+ if(key===stShown&&!force)return;stShown=key;
+ // Shelves: one of each kind delivered, up to eighteen, in catalog order.
+ const c=stWorld.collection;for(const o of [...c.children])o.removeFromParent();
+ Object.keys(SV).filter(id=>salvage.delivered[id]>0).slice(0,18).forEach((id,k)=>{
+  const g=new THREE.Group();SV[id].build(g);g.scale.setScalar(.8);g.position.set(-1.25+(k%6)*.5,.38+Math.floor(k/6)*.45,.62);c.add(g);
+ });
+ // Yard: a crate per hundred units delivered, up to sixteen.
+ const y=stWorld.yard;for(const o of [...y.children])o.removeFromParent();
+ const units=salvage.deliveredSalvage.metal+salvage.deliveredSalvage.mach;
+ for(let k=0;k<Math.min(16,Math.ceil(units/100));k++)box(.62,.5,.62,k%3===2?'#6c7a86':'#a3b1bf',y,-1.1+(k%4)*.72,.3+Math.floor(k/8)*.52,-.4+(Math.floor(k/4)%2)*.75);
+ placeCargoPods();
+}
+function animateStation(dt){if(stWorld&&activeRegion===ORBITAL)stWorld.ring.rotateY(dt*.05)}
+function stNear(){
+ if(activeRegion!==ORBITAL||flight)return null;
+ let best=null,bd=2.6;
+ for(const f of ST_FACILITIES){const d=distance(player.n,stN(f.x,f.z))-f.r;if(d<bd){bd=d;best=f}}
+ return best;
+}
+function stationPrompt(){
+ const f=stNear();if(!f)return null;
+ if(f.id==='unload'){
+  const objs=Object.values(salvage.hold).reduce((a,b)=>a+b,0),sal=salvage.holdSalvage.metal+salvage.holdSalvage.mach;
+  return objs||sal?{label:'Unload ship cargo into orbital storage',go:()=>{if(deliverHold())saveGame();updateUI()}}
+   :{label:'Cargo unloading point · the hold is empty',go:()=>toast('Nothing aboard to unload')};
+ }
+ if(f.id==='workshop'||f.id==='bay')return {label:f.id==='bay'?'Salvage-bot assembly bay':'Orbital workshop',go:()=>openSheet('station')};
+ if(f.id==='collection')return {label:'Collection storage · '+Object.values(salvage.delivered).reduce((a,b)=>a+b,0)+' objects',go:()=>{svTab='home';openSheet('salvage')}};
+ if(f.id==='structural')return {label:'Structural storage · '+fmt(salvage.deliveredSalvage.metal+salvage.deliveredSalvage.mach)+' salvage',go:()=>{svTab='home';openSheet('salvage')}};
+ if(f.id==='construction')return {label:'Reserved for future orbital construction',go:()=>toast('This ground is kept clear for stations, arcologies and what comes after')};
+ return null;
+}
+// The workshop sheet: what the station can make right now.
+function stationHtml(){
+ const at=stNear(),here=at&&(at.id==='workshop'||at.id==='bay');
+ const row=(title,cost,ing,btn,ok,note)=>'<div class="sb-row"><div class="sb-top"><b>'+title+'</b>'+btn.replace('>',(ok&&here?'>':' disabled>'))+'</div><div class="sb-owed">'
+  +cost.map((n,i)=>n?'<span class="sb-min">'+swatch(i)+fmt(n)+' '+names[i].toLowerCase()+'</span>':'').join('')+(ing?'<span class="sb-min">'+ing+' ingots</span>':'')+'</div>'+(note?'<p class="sb-note">'+note+'</p>':'')+'</div>';
+ let h='<p class="sb-note">Materials are drawn from wherever they are stored across your worlds; ingots from your stock.</p>';
+ const bots=salvage.bots;
+ h+=bots==='none'?row('Salvage bot crew (3)',SALVAGE_BOTS.cost,SALVAGE_BOTS.ingots,'<button class="sb-go" data-do="stbots">Build</button>',canPayNetwork(SALVAGE_BOTS.cost,ORBITAL)&&ingots>=SALVAGE_BOTS.ingots,
+  'Three small dismantling bots. They ride aboard your ship until you start a salvage job.')
+  :'<div class="sb-row"><div class="sb-top"><b>Salvage bot crew</b><em>'+({aboard:'aboard your ship',deployed:'working a wreck',waiting:'waiting by their bundles'}[bots])+'</em></div></div>';
+ const nx=HOLD_UPGRADES[salvage.holdLevel+1];
+ h+=nx?row('Cargo pod '+(salvage.holdLevel+1)+' · hold '+holdCap()+' → '+HOLD_LEVELS[salvage.holdLevel+1],nx.cost,nx.ingots,'<button class="sb-go" data-do="holdup">Fit pod</button>',canPayNetwork(nx.cost,ORBITAL)&&ingots>=nx.ingots,'')
+  :'<p class="sb-note">The ship carries every cargo pod.</p>';
+ if(!here)h+='<p class="sb-note"><em>Stand at the orbital workshop to build.</em></p>';
+ return ['Orbital workshop',h];
+}
+
 // ---------------------------------------------------------------------------
 // EVERYTHING YOU CAN BUILD, IN ONE LIST.
 //
@@ -3241,7 +3984,6 @@ function openStorageAt(key){storageFocus=key;hudPanel='storage';closeHud('storag
 const EQUIPMENT=[['ws-drilltip','drilltip-buy','Reinforced Drill Tip',()=>DRILLTIP.cost],
  ['ws-water','water-buy','Thermal Water Carrier',()=>WATERTOOL.cost],
  ['ws-torch','torch-buy','Thermal Torch',()=>TORCH.cost],
- ['ws-refinery','refinery-buy','Fuel Refinery',()=>REFINERY.cost],
  ['ws-stoker','stoker-buy','Thermal Support Helper',()=>STOKER.cost,'stoker'],
  ['ws-aether','aether-buy','Aetherite Extraction Tool',()=>AETHERTOOL.cost]];
 let buildCache=null,buildCacheAt=0;
@@ -3359,6 +4101,10 @@ function renderSheet(){
  if(sheetMode==='builds')[title,body]=buildListHtml();
  else if(sheetMode==='mineral')[title,body]=mineralHtml(sheetArg);
  else if(sheetMode==='away')[title,body]=awayHtml();
+ else if(sheetMode==='order')[title,body]=orderHtml();
+ else if(sheetMode==='salvage')[title,body]=salvageHtml();
+ else if(sheetMode==='dismantle')[title,body]=dismantleHtml();
+ else if(sheetMode==='station')[title,body]=stationHtml();
  if($('sheet-title').innerHTML!==title)$('sheet-title').innerHTML=title;
  const b=$('sheet-body');if(b.innerHTML!==body)b.innerHTML=body;
 }
@@ -3370,12 +4116,17 @@ function sheetClick(e){
  if(d==='plan'&&id)togglePlan(id);
  else if(d==='act'&&b){b.act();buildCache=null}
  else if(d==='ship'&&b)shipWhatsMissing(b.owed);
+ else if(d==='unqueue'){cargoQueue=[];toast('Queued runs cancelled \u00b7 nothing had left yet');saveGame()}
  else if(d==='mineral')openSheet('mineral',m);
  else if(d==='builds')openSheet('builds');
  else if(d==='fly'){closeSheet();travelTo(w)}
  else if(d==='shipmin')shipMineral(m);
  else if(d==='keep')setStanding(activeRegion,m,+el.dataset.v);
  else if(d==='close')closeSheet();
+ else if(d==='svtab')svTab=el.dataset.tab;
+ else if(d==='holdup')upgradeHold();
+ else if(d==='dismantle')startDismantling();
+ else if(d==='stbots')buySalvageBots();
  updateUI();
 }
 const pctBar=p=>'<span class="sb-bar"><i style="width:'+Math.round(p*100)+'%"></i></span>';
@@ -3422,13 +4173,13 @@ function mineralHtml(i){
  h+='<div class="sb-table"><table><tr><th>World</th><th>Stored</th><th>Fields</th><th>Helpers</th><th></th></tr>'+rows.join('')+'</table></div>';
  const acts=[];
  const avail=cargoAvailable(i);
- if(shippingReady()&&avail>=1)
+ if(shippingReady()&&avail>=1&&!isStation(activeRegion))
   acts.push('<button class="sb-go" data-do="shipmin" data-m="'+i+'">Ship '+fmt(Math.min(avail,shipMineralAmount(i)))+' here</button>');
  const hb=builds().find(e=>e.mineral===i&&e.id.startsWith('helper'));
  if(hb)acts.push('<button class="sb-plan wide'+(planned(hb.id)?' on':'')+'" data-do="plan" data-id="'+hb.id+'">'+(planned(hb.id)?'★ Helper planned':'☆ Plan a '+names[i].toLowerCase()+' helper')+'</button>');
  else if(botMineable(i)&&!unlocked(i))acts.push('<em>Helpers: '+lockReason(i).split(' · ')[0].toLowerCase()+'</em>');
  if(acts.length)h+='<div class="sb-acts">'+acts.join('')+'</div>';
- if(standingUnlocked()){
+ if(standingUnlocked()&&!isStation(activeRegion)){
   const keep=standingFor(activeRegion,i);
   h+='<div class="sb-keep"><span>Keep at least <b>'+(keep?fmt(keep):'none')+'</b> on '+planetLabel(activeRegion)+'</span>'
    +'<button data-do="keep" data-m="'+i+'" data-v="'+Math.max(0,keep-500)+'"'+(keep?'':' disabled')+'>−</button>'
@@ -3468,15 +4219,38 @@ function awayHtml(){
  h+='<div class="sb-acts"><button class="sb-go" data-do="close">Carry on</button></div>';
  return ['While you were away',h];
 }
+// Everything you could build, with what it still lacks on this world and where
+// that is - and one Order button that ships it all here.
+function orderHtml(){
+ const title='Order to '+planetLabel(activeRegion);
+ if(isStation(activeRegion))return [title,'<p class="sb-empty">The freighter delivers to planets\u2019 cargo pads. Order from the world where you are building.</p>'];
+ if(!shippingReady())return [title,'<p class="sb-empty">Build the Cargo Spacecraft first \u00b7 then anything stored on another world can be ordered here.</p>'];
+ const all=builds().slice().sort((a,b)=>(planned(b.id)-planned(a.id))||(b.ship.length?1:0)-(a.ship.length?1:0)||b.pct-a.pct);
+ let h='';const q=cargoQueueHtml();if(q)h+='<div class="goal-ship">'+q+'</div>';
+ for(const e of all){
+  if(e.short.every(v=>v<1))continue;   // nothing to fetch: it can be done here already
+  const need=[];
+  for(let i=0;i<e.short.length;i++)if(e.short[i]>=1){
+   const coming=cargoInbound(i,activeRegion),src=cargoSources(i)[0];
+   need.push('<span class="sb-min">'+swatch(i)+fmt(e.short[i])+' '+names[i].toLowerCase()+' <s>'
+    +(coming>=e.short[i]?'on the way':src!==undefined?'from '+planetLabel(src):'not mined yet \u00b7 '+(fieldWorlds(i)[0]||''))+'</s></span>');
+  }
+  const btn=e.ship.length?'<button class="sb-go" data-do="ship" data-id="'+e.id+'">Order</button>'
+   :'<em>'+(e.short.some((v,i)=>v>=1&&cargoInbound(i,activeRegion)>=v)?'on the way':'nothing stored to send yet')+'</em>';
+  h+='<div class="sb-row"><div class="sb-top"><b>'+(planned(e.id)?'\u2605 ':'')+e.label+'</b><span class="sb-pct">'+Math.round(e.pct*100)+'%</span>'+btn+'</div>'
+   +'<div class="sb-owed">'+need.join('')+'</div></div>';
+ }
+ return [title,h||'<p class="sb-empty">Nothing to order \u00b7 everything your builds need is already here or delivered.</p>'];
+}
 const awayTime=s=>s>=3600?Math.floor(s/3600)+'h '+Math.floor(s%3600/60)+'m':Math.max(1,Math.floor(s/60))+'m';
 
 // ---------------------------------------------------------------------------
-// STANDING REQUESTS. "Keep at least N here": once the refinery is built, the
+// STANDING REQUESTS. "Keep at least N here": once the freighter is built, the
 // freighter tops a world up by itself whenever it has nothing else to do. The
 // run limits stay - one mineral, 2,000 a trip - so what you ask for still matters.
 // ---------------------------------------------------------------------------
 let standing={};   // 'body:type' -> amount
-const standingUnlocked=()=>shippingReady()&&refinery;
+const standingUnlocked=()=>shippingReady();
 const standingFor=(b,t)=>standing[b+':'+t]||0;
 function setStanding(b,t,v){
  v=Math.max(0,Math.min(50000,Math.round(v)));
@@ -3531,8 +4305,12 @@ function goalStep(rows,g){
  const dig=rows.find(r=>r.rest&&r.here);
  if(dig)return {say:'Mine '+lc(dig)+' here · follow the green arrow'};
  const ship=goalShipList();
- if(ship.length){const what=ship.map(q=>names[q.type].toLowerCase()).join(' and ');
-  return {say:'Ship the '+what+' here from your other worlds',btn:'<button data-go="ship">Ship what\u2019s missing</button>'};}
+ if(ship.length){
+  const what=ship.map(q=>fmt(q.amount)+' '+names[q.type].toLowerCase()).join(' + ');
+  const from=[...new Set(ship.map(q=>cargoSources(q.type)[0]).filter(b=>b!==undefined).map(planetLabel))];
+  const runs=ship.reduce((a,q)=>a+Math.ceil(q.amount/CARGO.cap),0);
+  return {say:'Order '+what+' here \u00b7 from '+from.slice(0,3).join(', ')+' \u00b7 '+runs+' run'+(runs>1?'s':'')
+    +', about '+Math.ceil(runs*CARGO.seconds/60)+' min',btn:'<button data-go="ship">Order</button>'};}
  const coming=rows.filter(r=>r.rest&&cargoInbound(r.i,activeRegion)>0);
  if(coming.length)return {say:'The '+coming.map(lc).join(' and ')+' '+(coming.length>1?'are':'is')+' on the way \u00b7 the freighter brings it here'};
  const fly=rows.find(r=>r.rest&&r.away.length);
@@ -3586,7 +4364,7 @@ function renderGoalCard(){
  const rows=goalRows(g),full=goalFullCost(g),pct=Math.round(goalDone(g,full)*100);
  goalHere=rows.filter(r=>r.rest&&r.here).map(r=>r.i);
  const step=goalStep(rows,g);let html;
- if(g.ready&&!step)html='<div class="goal-step"><span>✓ Ready · build it at the ship</span></div>'+plansStrip();
+ if(g.ready&&!step)html='<div class="goal-step"><span>✓ Ready · build it at the ship</span></div>';
  else html='<div class="goal-step"><span>'+(step?step.say:text)+'</span>'+(step&&step.btn||'')+'</div>'
   +'<div class="goal-chips">'+rows.map(goalChip).join('')+deliveredChips(g,full)+'</div>';
  html+=plansStrip();
@@ -3704,7 +4482,7 @@ const meteorRocks=[];let meteorWeather={next:120,bonus:0,body:0,pending:0,gap:0}
 function meteorSpot(body){for(let i=0;i<100;i++){let a=rand()*Math.PI*2,r=8+rand()*10,n=offsetNormal(player.n,Math.cos(a)*r,Math.sin(a)*r);if(distance(n,regions[body].landing)<7||!canStand(n,body)||deposits.some(d=>d.region===body&&distance(n,d.n)<5)||meteorRocks.some(d=>d.region===body&&distance(n,d.n)<5))continue;let safe=true;for(let j=0;j<8;j++)if(!canStand(offsetNormal(n,Math.cos(j*Math.PI/4)*2,Math.sin(j*Math.PI/4)*2),body)||Math.abs(surface(offsetNormal(n,Math.cos(j*Math.PI/4)*2,Math.sin(j*Math.PI/4)*2))-surface(n))>.45)safe=false;if(safe)return n}return null}
 function makeMeteor(n,body,type,remaining=120,age=0){let g=new THREE.Group();g.position.copy(ground(n,0,body));g.quaternion.setFromUnitVectors(UP,n);worlds[body].details.add(g);let shell=new THREE.Group();g.add(shell);let b=mesh(new THREE.DodecahedronGeometry(1.5,0),'#615c59',shell);let tail=mesh(new THREE.ConeGeometry(.6,5,7),'#ffbc70',shell);tail.position.y=3;tail.material=mat('#ffbc70',true);const ore=buildOre(g,type,n.x*97,n.z*97,false);cacheOre({ore});for(const m of ore)m.visible=false;let ring=mesh(new THREE.TorusGeometry(1.8,.05,5,40),'#ffe6a3',g);ring.rotation.x=Math.PI/2;ring.position.y=.2;ring.material=mat('#ffe6a3',true);let sparkles=[];for(let i=0;i<6;i++){let star=mesh(new THREE.OctahedronGeometry(.1,0),'#fff3b0',g);star.material=mat('#fff3b0',true);sparkles.push(star)}let pieces=[];for(let i=0;i<5;i++){let piece=mesh(new THREE.DodecahedronGeometry(.45,0),'#756b61',g);pieces.push(piece)}let d={meteor:true,n:n.clone(),region:body,type,g,shell,tail,ore,ring,sparkles,pieces,remaining,total:120,readyAt:0,seen:true,worked:false,age,landed:age>=3};meteorRocks.push(d);return d}
 function tickMeteors(dt){
-if(!document.hidden){meteorWeather.bonus=Math.max(0,meteorWeather.bonus-dt);if(!flight&&!watchConstruction){if(meteorWeather.pending){meteorWeather.gap-=dt;if(meteorWeather.gap<=0){let body=meteorWeather.body;if(body===activeRegion&&meteorRocks.filter(d=>d.region===body&&d.remaining>0).length<6){let n=meteorSpot(body),types=(regions[body].minerals.filter(unlocked)).filter(t=>t!==OBSIDIAN);if(n&&types.length)makeMeteor(n,body,types[Math.floor(rand()*types.length)])}meteorWeather.pending--;meteorWeather.gap=2.5;saveGame()}}else{meteorWeather.next-=dt;if(meteorWeather.next<=0){meteorWeather={next:240+rand()*180,bonus:60,body:activeRegion,pending:3,gap:0};telemetry.event('meteor shower',regions[activeRegion].name);toast('Meteor shower! Watch for sparkling mineral outcrops · ×2 hand mining for 60s');saveGame()}}}}
+if(!document.hidden){meteorWeather.bonus=Math.max(0,meteorWeather.bonus-dt);if(!flight&&!watchConstruction){if(meteorWeather.pending){meteorWeather.gap-=dt;if(meteorWeather.gap<=0){let body=meteorWeather.body;if(body===activeRegion&&meteorRocks.filter(d=>d.region===body&&d.remaining>0).length<6){let n=meteorSpot(body),types=(regions[body].minerals.filter(unlocked)).filter(t=>t!==OBSIDIAN);if(n&&types.length)makeMeteor(n,body,types[Math.floor(rand()*types.length)])}meteorWeather.pending--;meteorWeather.gap=2.5;saveGame()}}else{meteorWeather.next-=dt;if(meteorWeather.next<=0&&!isStation(activeRegion)){meteorWeather={next:240+rand()*180,bonus:60,body:activeRegion,pending:3,gap:0};telemetry.event('meteor shower',regions[activeRegion].name);toast('Meteor shower! Watch for sparkling mineral outcrops · ×2 hand mining for 60s');saveGame()}}}}
 for(let i=meteorRocks.length-1;i>=0;i--){let d=meteorRocks[i];d.g.scale.lerp(new THREE.Vector3(1,1,1),Math.min(1,dt*8));if(!document.hidden)d.age+=dt;let t=Math.min(1,d.age/2);d.shell.visible=d.age<2;d.shell.position.y=.8+22*(1-t)*(1-t);d.shell.rotation.y+=dt*2;for(let [j,p] of d.pieces.entries()){let breakTime=Math.max(0,Math.min(1,d.age-2));p.visible=d.age>=2&&d.age<3;p.position.set(Math.cos(j*1.257)*breakTime*2,.8+Math.sin(breakTime*Math.PI),Math.sin(j*1.257)*breakTime*2);p.scale.setScalar(1-breakTime*.8)}if(d.age>=3&&!d.landed){d.landed=true;d.oreFill=undefined;telemetry.count('meteor_outcrops_landed');if(d.region===activeRegion){sound(180,.2);toast('Meteor outcrop · '+names[d.type]+' · follow the sparkles')}saveGame()}if(d.landed)showOre(d);else for(const m of d.ore)m.visible=false;for(let [j,m] of d.sparkles.entries()){m.visible=d.landed&&d.remaining>0;let a=time*1.3+j*Math.PI/3;m.position.set(Math.cos(a)*1.5,.8+(time*.8+j*.4)%2.5,Math.sin(a)*1.5);m.scale.setScalar(.5+.5*Math.sin(time*4+j)**2)}d.ring.visible=d.landed&&d.remaining>0;// On the dark Vesper planets the outcrop throws off real sparks, so the glowing
  // patch it sits in reads as a twinkle rather than a flat pool of light.
  if(d.landed&&d.remaining>0&&d.region===activeRegion&&regions[activeRegion].dark&&rand()<dt*4)burst(ground(d.n,.9+rand()*1.3,d.region),'#fff3b0',1);if(d.remaining<=0){d.g.removeFromParent();d.g.traverse(o=>o.geometry?.dispose());meteorRocks.splice(i,1)}}
@@ -3774,7 +4552,7 @@ const site=bot.site.remaining>0?bot.site:nextSite(bot),path=site&&site!==bot.sit
 if(path){bot.site=site;bot.path=path}
 if(site||bot.site.lava||isFrozenBody(bot.site.region)){bot.phase='out';bot.index=1}}}}}
 
-let region=regions[activeRegion].name;if(region!==currentRegion){currentRegion=region;document.querySelector('#region h1').textContent=region;if(!visited.has(region)){visited.add(region);$('discovery').textContent='DISCOVERED · '+region.toUpperCase();$('discovery').style.opacity=1;discoveryUntil=time+3;sound(950,.3)}}document.querySelector('#region>span').textContent=visited.size+' / '+regions.length+' BODIES VISITED';
+let region=regions[activeRegion].name;if(region!==currentRegion){currentRegion=region;document.querySelector('#region h1').textContent=region;if(!visited.has(region)){visited.add(region);$('discovery').textContent='DISCOVERED · '+region.toUpperCase();$('discovery').style.opacity=1;discoveryUntil=time+3;sound(950,.3)}}document.querySelector('#region>span').textContent=[...visited].filter(v=>v!==regions[ORBITAL].name).length+' / '+(regions.length-1)+' BODIES VISITED';
 for(let i=particles.length-1;i>=0;i--){let q=particles[i];q.life-=dt;if(q.to)q.m.position.lerp(q.to,dt*6);else{q.v.addScaledVector(q.m.position.clone().normalize(),-dt*8);q.m.position.addScaledVector(q.v,dt)}q.m.rotation.x+=dt*4;q.m.scale.setScalar(Math.max(.01,q.life));if(q.life<=0){scene.remove(q.m);q.m.geometry.dispose();particles.splice(i,1)}}beacon.scale.setScalar(1+Math.sin(time*3)*.2);if(time>toastUntil)$('toast').style.opacity=0;if(time>discoveryUntil)$('discovery').style.opacity=0;
 // Parallel-transported camera basis has no latitude seam and no pole singularity.
 cameraBack.copy(back).applyAxisAngle(player.n,yaw);
@@ -3810,17 +4588,17 @@ const spot=shippingReady()&&cargoRun&&cargoRun.to===activeRegion?cargoPadAt(acti
 if(!document.hidden){let full=cargo.reduce((a,b)=>a+b,0)>=capacity;if(full&&!wasPackFull)telemetry.count('pack_full_episodes');wasPackFull=full;let activity=flight?'shuttle':watchConstruction?'watching construction':basePanel&&nearBase()?'workshop':investigating?'investigating':nearBase()?'at ship':mining?'mining':len>.1?'moving':target?.remaining===0?'beside depleted field':'idle';(playClockRunning=playing(activity))
  ?telemetry.tick(telemetryDt,flight?'In transit':regions[activeRegion].name,activity,mining&&target?names[target.type]:null)
  :telemetry.away(telemetryDt);telemetryPoll+=dt;if(telemetryPoll>=.5){telemetryPoll=0;checkAffordability()}}
-saveClock+=dt;if(saveClock>=10){saveClock=0;saveGame()}updateInvestigations(dt);tickSmelter(dt);tickSolarPlacement(dt);tickPadPlacement(dt);tickGiant(dt);tickPyrrha(dt);tickTheraxis(dt);tickIgnaraSea(dt);tickWind(dt,activeRegion);tickSnow(dt);tickTorches(dt);tickTorchRefuel(dt);tickStokers(dt);tickIce(dt);tickCargo(dt);warmNav();if(solarPanel)solarPanel.userData.lamp.material=mat(smeltBusy()?'#eaff9a':'#d6f58d',true);uiClock+=dt;if(uiClock>.15){updateUI();uiClock=0}for(let i=0;i<regions.length;i++)worlds[i].details.visible=sameSurface(i,watchConstruction?assemblyBody:activeRegion);$('game').dataset.mode=flight?'flight':watchConstruction?'assembly':'play';renderer.render(scene,camera);requestAnimationFrame(loop)}
+saveClock+=dt;if(saveClock>=10){saveClock=0;saveGame()}updateInvestigations(dt);tickSmelter(dt);tickSolarPlacement(dt);tickPadPlacement(dt);tickGiant(dt);tickPyrrha(dt);tickTheraxis(dt);tickIgnaraSea(dt);tickWind(dt,activeRegion);tickSnow(dt);tickTorches(dt);tickTorchRefuel(dt);tickStokers(dt);tickIce(dt);tickCargo(dt);tickSalvage(dt);svPill();warmNav();if(solarPanel)solarPanel.userData.lamp.material=mat(smeltBusy()?'#eaff9a':'#d6f58d',true);uiClock+=dt;if(uiClock>.15){updateUI();uiClock=0}for(let i=0;i<regions.length;i++)worlds[i].details.visible=sameSurface(i,watchConstruction?assemblyBody:activeRegion);$('game').dataset.mode=flight?'flight':watchConstruction?'assembly':'play';renderer.render(scene,camera);requestAnimationFrame(loop)}
 const discoveries=[{name:'The long sleeper',x:-21,z:8,text:['A curved rib, weathered out of the stone.','The joints suggest this creature supported its own weight.','Mineral bands cross the bones. This animal predates the surrounding rock.']},{name:'Glass-root colony',x:24,z:-13,text:['The branches follow cracks rather than sunlight.','Each fork contains a thin seam of translucent mineral.','An old growth pattern, preserved as stone. No sign of recent activity.']},{name:'Southward impressions',x:-18,z:38,text:['A line of impressions runs beneath the surface.','The spacing changes as the ancient ground steepens.','A trail, not a random fracture. Something crossed this place long ago.']}];
 let nearDiscovery=null,investigating=false,investigationProgress=0;
 for(let d of discoveries){d.n=normalAt(d.x,d.z);d.read=0;d.logged=false;d.g=new THREE.Group();d.g.position.copy(ground(d.n,.05));d.g.quaternion.setFromUnitVectors(UP,d.n);scene.add(d.g);box(.5,.15,.6,'#d9d4b8',d.g,0,.1,0);d.parts=[];for(let i=0;i<3;i++){let group=new THREE.Group();d.g.add(group);for(let j=0;j<3;j++){let bone=box(.17,.14,.8,'#d9d4b8',group,(i-1)*.7,.1,(j-1)*.35);bone.rotation.y=(j-1)*.4}group.visible=false;d.parts.push(group)}}
 const caches=[normalAt(-17,11),normalAt(22,17),normalAt(-23,-22)].map((n,i)=>{let g=mesh(new THREE.BoxGeometry(.8,.5,.65),'#b2c6a8');g.position.copy(ground(n,.3));g.quaternion.setFromUnitVectors(UP,n);g.visible=false;return{n,g,taken:false,i}});
-function updateDiscoveryUI(){nearDiscovery=discoveries.find(d=>!flight&&regionIndex(d.n)===activeRegion&&distance(player.n,d.n)<3)??null;let cache=moduleCount>=5?caches.find(c=>!c.taken&&!flight&&regionIndex(c.n)===activeRegion&&distance(player.n,c.n)<3):null;$('investigate').hidden=!nearDiscovery&&!cache;$('log-find').hidden=!nearDiscovery||nearDiscovery.logged;if(cache){$('investigate').textContent='Recover supply cache';$('investigate').disabled=false}else if(nearDiscovery){$('investigate').disabled=nearDiscovery.read>=3;$('investigate').textContent=nearDiscovery.read>=3?'Investigation complete':investigating?'Uncovering · '+Math.floor(investigationProgress/2.2*100)+'%':'Uncover '+nearDiscovery.name+' · '+nearDiscovery.read+'/3'}$('journal-text').textContent=discoveries.filter(d=>d.logged).map(d=>d.name+' ('+d.read+'/3)\n'+d.text.slice(0,d.read).join('\n')).join('\n\n')||'Log a discovery in the field to keep its location and findings.';for(let c of caches)c.g.visible=moduleCount>=5&&!c.taken}
+function updateDiscoveryUI(){nearDiscovery=discoveries.find(d=>!flight&&regionIndex(d.n)===activeRegion&&distance(player.n,d.n)<3)??null;let cache=moduleCount>=5?caches.find(c=>!c.taken&&!flight&&regionIndex(c.n)===activeRegion&&distance(player.n,c.n)<3):null;$('investigate').hidden=!nearDiscovery&&!cache;$('log-find').hidden=!nearDiscovery||nearDiscovery.logged;if(cache){$('investigate').textContent='Recover supply cache';$('investigate').disabled=false}else if(nearDiscovery){$('investigate').disabled=nearDiscovery.read>=3;$('investigate').textContent=nearDiscovery.read>=3?'Investigation complete':investigating?'Uncovering · '+Math.floor(investigationProgress/2.2*100)+'%':'Uncover '+nearDiscovery.name+' · '+nearDiscovery.read+'/3'}{const sp=salvagePrompt();if(sp){$('investigate').hidden=false;$('investigate').disabled=false;if($('investigate').textContent!==sp.label)$('investigate').textContent=sp.label}}$('journal-text').textContent=discoveries.filter(d=>d.logged).map(d=>d.name+' ('+d.read+'/3)\n'+d.text.slice(0,d.read).join('\n')).join('\n\n')||'Log a discovery in the field to keep its location and findings.';for(let c of caches)c.g.visible=moduleCount>=5&&!c.taken}
 $('log-find').onclick=()=>{if(!nearDiscovery)return;nearDiscovery.logged=true;toast('Discovery logged · return whenever you like');saveGame()};
-$('investigate').onclick=()=>{let cache=moduleCount>=5?caches.find(c=>!c.taken&&!flight&&regionIndex(c.n)===activeRegion&&distance(player.n,c.n)<3):null;if(cache){cache.taken=true;localDeposit(activeRegion,0,600);localDeposit(activeRegion,3,250);recordGain('cache',names[0],600);recordGain('cache',names[3],250);telemetry.count('caches_opened');toast('Supply cache · 600 aluminum + 250 titanium');saveGame();return}if(!nearDiscovery||nearDiscovery.read>=3)return;nearDiscovery.logged=true;investigating=!investigating;investigationProgress=0;mining=false};
+$('investigate').onclick=()=>{{const sp=salvagePrompt();if(sp){sp.go();return}}let cache=moduleCount>=5?caches.find(c=>!c.taken&&!flight&&regionIndex(c.n)===activeRegion&&distance(player.n,c.n)<3):null;if(cache){cache.taken=true;localDeposit(activeRegion,0,600);localDeposit(activeRegion,3,250);recordGain('cache',names[0],600);recordGain('cache',names[3],250);telemetry.count('caches_opened');toast('Supply cache · 600 aluminum + 250 titanium');saveGame();return}if(!nearDiscovery||nearDiscovery.read>=3)return;nearDiscovery.logged=true;investigating=!investigating;investigationProgress=0;mining=false};
 function updateInvestigations(dt){if(!investigating)return;if(!nearDiscovery||vel.length()>.3){investigating=false;investigationProgress=0;return}investigationProgress+=dt;if(investigationProgress>=2.2){let d=nearDiscovery;d.parts[d.read].visible=true;toast(d.text[d.read]);d.read++;telemetry.event('investigated',d.name+' · point '+d.read,true);investigating=false;investigationProgress=0;sound(800,.3);saveGame()}}
 let saveBlocked=false;
-function saveGame(){if(saveBlocked)return;try{localStorage.setItem(SAVE_KEY,JSON.stringify({version:1,worldRevision:9,vesperLights:vesperLights.map(l=>({n:l.n.toArray(),body:l.body})),meteors:{weather:meteorWeather,rocks:meteorRocks.filter(d=>d.remaining>0).map(d=>({n:d.n.toArray(),body:d.region,type:d.type,remaining:d.remaining}))},telemetry:telemetry.data,activeRegion,at:Date.now(),store,cargo,levels,drill,moduleCount,delivered,n:player.n.toArray(),back:back.toArray(),yaw,targetZoom,fields:deposits.map(d=>({remaining:d.remaining,total:d.total,readyAt:d.readyAt})),seen:deposits.map(d=>d.seen),connected:deposits.map(d=>!!d.connected),visited:[...visited],discoveries:discoveries.map(d=>({read:d.read,logged:d.logged})),caches:caches.map(c=>c.taken),workers:workers.map(w=>({type:w.type,site:deposits.indexOf(w.site),n:w.n.toArray(),index:w.index,phase:w.phase,wait:w.wait,accrued:w.accrued,wet:w.wet?1:0})),job:buildTime>0?{type:pendingType,site:deposits.indexOf(pendingRoute.site),remaining:Math.max(0,(buildEndsAt-Date.now())/1000)}:null,smelter:{built:smelterState.built,remaining:smelterState.remaining,output:smelterState.output,progress:smelterState.progress},ingots,aluminumLifetime,researchEndsAt,researchDone,smelterHelpSeen,solarEndsAt,solarDone,solar:{built:solarState.built,body:solarState.body,x:solarState.x,z:solarState.z},offlineLevel,motorLevel,specialDrill,drillTipEndsAt,aetherTool,aetherToolEndsAt,aetherFound,formations:formations.map(f=>({body:f.body,broken:f.broken,hp:f.hp,readyAt:f.readyAt,stashClaimed:f.stashClaimed})),drops:drops.map(d=>({body:d.body,n:d.n.toArray(),type:d.type,amount:d.amount})),project:activeProject,planets:serializePlanetStores(),pad:{built:padState.built,body:padState.body,x:padState.x,z:padState.z},ship:{ingots:shipState.ingots,given:[...shipState.given],built:shipState.built},waterTool,waterLoad,lava:lavaPools.map(p=>({body:p.body,i:p.idx,state:p.state||'molten',timer:+(p.timer||0).toFixed(2)})),torchStock,torchSpent,cargoRun,cargoQueue,plans,standing,pledges,cargoFreeRuns,refinery,fuelCells,torches:torches.filter(t=>t.left>0&&!t.tended).map(t=>({body:t.body,n:t.n.toArray(),left:+t.left.toFixed(1)})),stokers:stokers.map(st=>({body:st.body,n:st.n.toArray()})),ice:deposits.map(d=>d.iceShell?+d.ice.toFixed(3):null)}));$('save-state').textContent='Saved on this device'}catch{$('save-state').textContent='Saving unavailable in this browser'}}
+function saveGame(){if(saveBlocked)return;try{localStorage.setItem(SAVE_KEY,JSON.stringify({version:1,worldRevision:9,vesperLights:vesperLights.map(l=>({n:l.n.toArray(),body:l.body})),meteors:{weather:meteorWeather,rocks:meteorRocks.filter(d=>d.remaining>0).map(d=>({n:d.n.toArray(),body:d.region,type:d.type,remaining:d.remaining}))},telemetry:telemetry.data,activeRegion,at:Date.now(),store,cargo,levels,drill,moduleCount,delivered,n:player.n.toArray(),back:back.toArray(),yaw,targetZoom,fields:deposits.map(d=>({remaining:d.remaining,total:d.total,readyAt:d.readyAt})),seen:deposits.map(d=>d.seen),connected:deposits.map(d=>!!d.connected),visited:[...visited],discoveries:discoveries.map(d=>({read:d.read,logged:d.logged})),caches:caches.map(c=>c.taken),workers:workers.map(w=>({type:w.type,site:deposits.indexOf(w.site),n:w.n.toArray(),index:w.index,phase:w.phase,wait:w.wait,accrued:w.accrued,wet:w.wet?1:0})),job:buildTime>0?{type:pendingType,site:deposits.indexOf(pendingRoute.site),remaining:Math.max(0,(buildEndsAt-Date.now())/1000)}:null,smelter:{built:smelterState.built,remaining:smelterState.remaining,output:smelterState.output,progress:smelterState.progress},ingots,aluminumLifetime,researchEndsAt,researchDone,smelterHelpSeen,solarEndsAt,solarDone,solar:{built:solarState.built,body:solarState.body,x:solarState.x,z:solarState.z},offlineLevel,motorLevel,specialDrill,drillTipEndsAt,aetherTool,aetherToolEndsAt,aetherFound,formations:formations.map(f=>({body:f.body,broken:f.broken,hp:f.hp,readyAt:f.readyAt,stashClaimed:f.stashClaimed})),drops:drops.map(d=>({body:d.body,n:d.n.toArray(),type:d.type,amount:d.amount})),project:activeProject,planets:serializePlanetStores(),pad:{built:padState.built,body:padState.body,x:padState.x,z:padState.z},ship:{ingots:shipState.ingots,given:[...shipState.given],built:shipState.built},waterTool,waterLoad,lava:lavaPools.map(p=>({body:p.body,i:p.idx,state:p.state||'molten',timer:+(p.timer||0).toFixed(2)})),torchStock,torchSpent,cargoRun,cargoQueue,plans,standing,salvage:salvageSave(),pledges,cargoFreeRuns,refinery,fuelCells,torches:torches.filter(t=>t.left>0&&!t.tended).map(t=>({body:t.body,n:t.n.toArray(),left:+t.left.toFixed(1)})),stokers:stokers.map(st=>({body:st.body,n:st.n.toArray()})),ice:deposits.map(d=>d.iceShell?+d.ice.toFixed(3):null)}));$('save-state').textContent='Saved on this device'}catch{$('save-state').textContent='Saving unavailable in this browser'}}
 function validateSave(d){
 const vector=a=>Array.isArray(a)&&a.length===3&&a.every(Number.isFinite)&&Math.hypot(...a)>.5;
 if(!Number.isFinite(d.at)||!Number.isInteger(d.drill)||d.drill<1||d.drill>DRILL_MAX||!Number.isInteger(d.moduleCount)||d.moduleCount<0||d.moduleCount>7||!Number.isInteger(d.activeRegion??0)||!regions[d.activeRegion??0]||d.moduleCount<regions[d.activeRegion??0].required||!vector(d.n)||!vector(d.back)||!Array.isArray(d.workers)||d.workers.length>18+d.moduleCount*6)throw Error('Invalid save');
@@ -3894,6 +4672,7 @@ torchStock=Math.max(0,Math.floor(Number(d.torchStock)||0));
 // A run that finished while the game was closed still lands, rather than the
 // load sitting in the air for ever or quietly vanishing.
 cargoRun=null;
+salvageLoad(d.salvage);
 plans=(Array.isArray(d.plans)?d.plans:[]).filter(p=>typeof p==='string').slice(0,PLAN_MAX);
 standing={};if(d.standing&&typeof d.standing==='object')for(const k in d.standing){const v=Number(d.standing[k]);if(/^\d+:\d+$/.test(k)&&v>0)standing[k]=Math.min(50000,v)}
 cargoQueue=(Array.isArray(d.cargoQueue)?d.cargoQueue:[]).filter(q=>q&&regions[q.to]&&Number.isInteger(q.type)
@@ -5209,6 +5988,8 @@ function updatePlayClock(){
 }
 function updateRefineryUI(){
  const row=$('ws-refinery'),buy=$('refinery-buy'),note=$('refinery-note'),go=$('refine-fuel');
+ // Shipping needs no fuel any more, so there is nothing to refine.
+ row.hidden=true;return;
  // Worth showing once the freighter is a real prospect.
  const relevant=refinery||padState.built||shipState.built;
  row.hidden=!relevant;
@@ -5571,7 +6352,7 @@ function settleCinderFields(){
 function setupBodies(){
 const owned=new Map([[ship,0],[assembler,0],[smelter,0],[player.g,0]]);deposits.forEach(d=>owned.set(d.g,d.region));regions.forEach((r,i)=>{if(r.pad)owned.set(r.pad,i)});discoveries.forEach(d=>owned.set(d.g,regionIndex(d.n)));caches.forEach(c=>owned.set(c.g,regionIndex(c.n)));
 for(let o of [...scene.children]){if(o.isLight||worlds.some(w=>w.root===o))continue;if(owned.has(o)){worlds[owned.get(o)].details.add(o)}else{worlds[0].details.add(o);for(let i=1;i<6;i++)worlds[i].details.add(o.clone(true))}}
-assemblers.push(assembler);for(let i=1;i<regions.length;i++){let dock=assembler.clone(true),n=offsetNormal(regions[i].landing,3.6,0);dock.position.copy(ground(n,0,i));dock.quaternion.setFromUnitVectors(UP,n);worlds[i].details.add(dock);assemblers.push(dock);blockers.push({n,r:1,region:i})}
+assemblers.push(assembler);for(let i=1;i<regions.length;i++){if(isStation(i))continue;let dock=assembler.clone(true),n=offsetNormal(regions[i].landing,3.6,0);dock.position.copy(ground(n,0,i));dock.quaternion.setFromUnitVectors(UP,n);worlds[i].details.add(dock);assemblers.push(dock);blockers.push({n,r:1,region:i})}
 // Boulders were drawn but never collided with, so Sprocket walked through them.
 // Give the ones big enough to read as solid a boundary that matches what you
 // see, on the bodies the sweep above actually clones them onto. Anything under
@@ -5885,7 +6666,7 @@ $('cargo-panel').addEventListener('click',e=>{
  const b=e.target.closest('.ship-here');
  if(!b||b.disabled)return;
  orderCargo(Number(b.dataset.type));
-});$('water-buy').onclick=buyWaterTool;loadGame();refreshFormations();for(const d of deposits)showOre(d);if(!telemetry.data)telemetry.init(null);if(!document.hidden)telemetry.begin();checkAffordability();$('loading')?.remove();updateUI();requestAnimationFrame(loop);
+});$('water-buy').onclick=buyWaterTool;buildStation();buildSalvage();loadGame();refreshFormations();for(const d of deposits)showOre(d);if(!telemetry.data)telemetry.init(null);if(!document.hidden)telemetry.begin();checkAffordability();$('loading')?.remove();updateUI();requestAnimationFrame(loop);
 
 let joyOrigin=null;
 function startFloatingJoy(e){if(joyId!==null||flight||basePanel)return;joyId=e.pointerId;joyOrigin={x:e.clientX,y:e.clientY};joy.dataset.active='true';joy.style.left=(e.clientX-55)+'px';joy.style.top=(e.clientY-55)+'px';joy.style.right='auto';joy.style.bottom='auto';renderer.domElement.setPointerCapture(e.pointerId);joystick(e)}
@@ -5895,6 +6676,7 @@ addEventListener('blur',endFloatingJoy);renderer.domElement.addEventListener('lo
 for(let id of ['packbar','pack','mobile-goal'])$('game').append($(id));
 try{$('mobile-goal').open=localStorage.getItem('scrapfall-goal-folded')!=='1'}catch(e){$('mobile-goal').open=true}
 $('mobile-goal').addEventListener('toggle',()=>{try{localStorage.setItem('scrapfall-goal-folded',$('mobile-goal').open?'0':'1')}catch(e){}});
+$('order-toggle').onclick=e=>{e.stopPropagation();if(sheetMode==='order')closeSheet();else openSheet('order')};
 $('mobile-objective').addEventListener('click',e=>{const chip=e.target.closest('[data-mineral]');
  if(chip){e.stopPropagation();e.preventDefault();openSheet('mineral',+chip.dataset.mineral);return}
  const b=e.target.closest('button[data-go]');if(!b)return;const b0=b;
